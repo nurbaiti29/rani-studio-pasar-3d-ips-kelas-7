@@ -1,0 +1,3000 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Rani Studio — Pasar 3D Interaktif | IPS Kelas 7 SMP (Kurikulum Merdeka)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    :root {
+      --bg-deep: #0b1220;
+      --glass-bg: rgba(15, 23, 42, 0.76);
+      --glass-border: rgba(56, 189, 248, 0.34);
+      --accent-cyan: #38bdf8;
+      --accent-amber: #fbbf24;
+      --accent-emerald: #34d399;
+      --accent-rose: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 20% 0%, #1e293b 0%, #0b1220 65%);
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .font-display { font-family: 'Fredoka', 'Inter', sans-serif; }
+
+    /* 16:9 Primary Stage Container (1920x1080 reference aspect, responsive) */
+    .stage-shell {
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 8px;
+    }
+    .canvas-frame-16x9 {
+      position: relative;
+      width: 100%;
+      max-width: 1920px;
+      aspect-ratio: 16 / 9;
+      min-height: 540px;
+      max-height: calc(100vh - 16px);
+      border-radius: 20px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #1d4ed8 0%, #60a5fa 35%, #fef3c7 100%);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(148, 163, 184, 0.25);
+    }
+    @media (max-width: 1024px) {
+      .canvas-frame-16x9 {
+        aspect-ratio: auto;
+        height: calc(100vh - 16px);
+        min-height: 600px;
+        border-radius: 14px;
+      }
+    }
+
+    /* Holographic Glass Panels */
+    .holo-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 32px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    .holo-glow {
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .holo-chip {
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.35); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.45); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.75); }
+
+    /* 3D Canvas */
+    #three-container {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #three-container.dragging { cursor: grabbing; }
+    #three-container.hovering { cursor: pointer; }
+
+    /* Floating 3D Labels */
+    .label-3d {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.18s ease, opacity 0.2s ease, background 0.2s ease;
+      z-index: 12;
+      white-space: nowrap;
+    }
+    .label-3d:hover { transform: translate(-50%, -108%) scale(1.05); }
+
+    /* Subtle pulse for active badge */
+    @keyframes softPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(56, 189, 248, 0); }
+    }
+    .pulse-ring { animation: softPulse 2.2s infinite; }
+
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(251, 191, 36, 0.22));
+      border-color: rgba(56, 189, 248, 0.7);
+      color: #ffffff;
+    }
+    .tool-btn.active {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      border-color: #7dd3fc;
+      color: #fff;
+    }
+
+    /* Overlay Drawer for Lab / Quiz / Gallery / Teacher */
+    .overlay-sheet {
+      position: absolute;
+      inset: 64px 12px 12px 12px;
+      z-index: 30;
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    @media (max-width: 768px) {
+      .overlay-sheet {
+        inset: 58px 8px 8px 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-shell">
+    <div id="app-stage" class="canvas-frame-16x9">
+      <!-- Three.js 3D Viewport -->
+      <div id="three-container" aria-label="Kanvas 3D Pasar Interaktif Rani Studio"></div>
+
+      <!-- 3D Projected Floating Labels Layer -->
+      <div id="labels-layer" class="pointer-events-none absolute inset-0 overflow-hidden z-10"></div>
+
+      <!-- TOP BAR NAVIGATION -->
+      <header class="absolute top-0 left-0 right-0 z-40 px-3 py-2 flex items-center justify-between gap-2 bg-gradient-to-b from-slate-950/90 via-slate-950/65 to-transparent">
+        <!-- Brand Identity: Rani Studio -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-sky-500 flex items-center justify-center shadow-lg border border-white/30">
+            <svg viewBox="0 0 36 36" class="w-6 h-6" fill="none" aria-hidden="true">
+              <path d="M7 15L18 7L29 15V27C29 28.1 28.1 29 27 29H9C7.9 29 7 28.1 7 27V15Z" fill="#FFFBEB" fill-opacity="0.95"/>
+              <path d="M5 16L18 6L31 16" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="14" y="19" width="8" height="10" rx="2" fill="#0284C7"/>
+              <circle cx="18" cy="13.5" r="2.2" fill="#F59E0B"/>
+            </svg>
+          </div>
+          <div class="leading-tight">
+            <div class="flex items-center gap-1.5">
+              <span class="font-display font-bold text-sm md:text-base tracking-wide text-white">Rani Studio</span>
+              <span class="hidden sm:inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/40">IPS Kelas 7 SMP</span>
+            </div>
+            <p class="text-[10px] text-sky-200/90 hidden md:block">Pasar &amp; Aktivitas Ekonomi • Kurikulum Merdeka • 1920×1080</p>
+          </div>
+        </div>
+
+        <!-- 7 Learning Modules Navigation -->
+        <nav id="main-nav" class="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 max-w-[66vw] lg:max-w-none" aria-label="Modul Pembelajaran">
+          <button data-module="explorer" class="nav-btn active px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="compass" class="w-3.5 h-3.5"></i><span>Eksplorasi</span>
+          </button>
+          <button data-module="assembly" class="nav-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="boxes" class="w-3.5 h-3.5"></i><span>Perakitan</span>
+          </button>
+          <button data-module="lab" class="nav-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i><span>Lab Ekonomi</span>
+          </button>
+          <button data-module="simulator" class="nav-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Simulasi</span>
+          </button>
+          <button data-module="quiz" class="nav-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="award" class="w-3.5 h-3.5"></i><span>Kuis</span>
+          </button>
+          <button data-module="gallery" class="nav-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i><span>Galeri</span>
+          </button>
+          <button data-module="teacher" class="nav-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-600/60 bg-slate-900/70 text-slate-200 hover:text-white hover:border-sky-400/60 transition flex items-center gap-1.5 shrink-0">
+            <i data-lucide="graduation-cap" class="w-3.5 h-3.5"></i><span>Guru</span>
+          </button>
+        </nav>
+
+        <!-- Right Quick Utilities -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-labels-toggle" title="Tampilkan/Sembunyikan Label 3D" class="holo-chip p-1.5 rounded-lg text-sky-300 hover:text-white hover:border-sky-400 transition">
+            <i data-lucide="tags" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-sound-toggle" title="Suara Efek" class="holo-chip p-1.5 rounded-lg text-amber-300 hover:text-white hover:border-amber-400 transition">
+            <i data-lucide="volume-2" class="w-4 h-4"></i>
+          </button>
+          <button id="btn-help-toggle" title="Panduan Kontrol 3D" class="holo-chip p-1.5 rounded-lg text-slate-200 hover:text-white hover:border-sky-400 transition">
+            <i data-lucide="help-circle" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- CINEMATIC INTRO BANNER -->
+      <div id="intro-banner" class="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 holo-panel holo-glow rounded-2xl px-5 py-3 flex items-center gap-4 max-w-xl transition-opacity duration-500">
+        <div>
+          <p class="text-[11px] uppercase tracking-wider text-sky-300 font-bold">Rani Studio • Pembukaan Sinematik</p>
+          <p id="intro-caption" class="text-xs sm:text-sm text-slate-100 mt-0.5">Menjelajahi Pasar 3D: tempat manusia memenuhi kebutuhan yang tak terbatas dengan alat pemuas terbatas.</p>
+        </div>
+        <button id="btn-skip-intro" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shrink-0 transition">
+          Mulai
+        </button>
+      </div>
+
+      <!-- TOAST NOTIFICATION -->
+      <div id="toast-box" class="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-50 transition-all duration-300 opacity-0 -translate-y-2">
+        <div id="toast-inner" class="holo-panel px-4 py-2 rounded-full text-xs sm:text-sm font-semibold text-white flex items-center gap-2 shadow-xl">
+          <span id="toast-icon">✨</span>
+          <span id="toast-text">Siap belajar!</span>
+        </div>
+      </div>
+
+      <!-- LEFT SIDEBAR: PROGRESS & INDEPENDENT COMPONENT TRAY (Visible in Explorer & Assembly) -->
+      <aside id="left-tray" class="absolute top-16 left-3 bottom-16 w-60 sm:w-64 z-20 flex flex-col gap-2 pointer-events-none transition-all duration-300">
+        <!-- Progress Card -->
+        <div class="holo-panel rounded-2xl p-3 pointer-events-auto">
+          <div class="flex items-center justify-between text-xs mb-1.5">
+            <span class="font-bold text-sky-300 flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Kemajuan Belajar
+            </span>
+            <span id="hud-progress-pct" class="font-bold text-amber-300">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div id="hud-progress-bar" class="h-full bg-gradient-to-r from-sky-400 via-emerald-400 to-amber-400 transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div class="mt-2 grid grid-cols-3 gap-1 text-[10px] text-center">
+            <div class="bg-slate-900/70 rounded-lg py-1 px-1 border border-slate-700/60">
+              <div class="text-slate-400">Eksplor</div>
+              <div id="stat-explored" class="font-bold text-sky-300">0/8</div>
+            </div>
+            <div class="bg-slate-900/70 rounded-lg py-1 px-1 border border-slate-700/60">
+              <div class="text-slate-400">Rakit</div>
+              <div id="stat-assembled" class="font-bold text-emerald-300">8/8</div>
+            </div>
+            <div class="bg-slate-900/70 rounded-lg py-1 px-1 border border-slate-700/60">
+              <div class="text-slate-400">Kuis</div>
+              <div id="stat-quiz-best" class="font-bold text-amber-300">-</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Independent Component Tray -->
+        <div class="holo-panel rounded-2xl p-2.5 flex-1 min-h-0 flex flex-col pointer-events-auto">
+          <div class="flex items-center justify-between px-1 pb-2 border-b border-slate-700/70">
+            <span class="text-xs font-bold text-white flex items-center gap-1.5">
+              <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-300"></i> Komponen Pasar 3D
+            </span>
+            <span id="tray-mode-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Utuh</span>
+          </div>
+          <div id="component-tray-list" class="mt-2 space-y-1.5 overflow-y-auto pr-1 flex-1"></div>
+        </div>
+      </aside>
+
+      <!-- RIGHT HOLOGRAPHIC EDUCATIONAL HUD (Selected Object Inspector) -->
+      <aside id="right-hud" class="absolute top-16 right-3 bottom-16 w-72 sm:w-80 z-20 flex flex-col gap-2 pointer-events-none transition-all duration-300">
+        <div class="holo-panel holo-glow rounded-2xl p-3.5 flex flex-col max-h-full overflow-y-auto pointer-events-auto">
+          <div class="flex items-start justify-between gap-2 pb-2 border-b border-sky-400/25">
+            <div>
+              <span id="hud-category" class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">Komponen Pasar</span>
+              <h2 id="hud-title" class="font-display font-bold text-base text-white mt-1 leading-snug">Pilih Objek 3D Pasar</h2>
+            </div>
+            <button id="btn-hud-collapse" title="Tutup/Buka Panel" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div id="hud-body" class="mt-2.5 space-y-2.5 text-xs">
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-700/60">
+                <div class="text-slate-400 text-[10px]">Status Perakitan</div>
+                <div id="hud-install-status" class="font-bold text-emerald-300 mt-0.5">Terpasang</div>
+              </div>
+              <div class="bg-slate-900/70 rounded-lg p-2 border border-slate-700/60">
+                <div class="text-slate-400 text-[10px]">Posisi Spasial</div>
+                <div id="hud-coords" class="font-mono text-[10px] text-sky-200 mt-0.5">X:0.0 Y:0.0 Z:0.0</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold mb-1">Fungsi &amp; Konsep Ekonomi</div>
+              <p id="hud-function" class="text-slate-200 leading-relaxed">Klik salah satu kios, gerobak, timbangan, atau paviliun pada pasar 3D untuk mempelajari konsep ekonomi secara interaktif.</p>
+            </div>
+
+            <div>
+              <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-1">Uraian Materi (IPS Kelas 7)</div>
+              <p id="hud-desc" class="text-slate-300 leading-relaxed">Pasar adalah sarana bertemunya penjual dan pembeli, langsung maupun tidak langsung, untuk mencapai kesepakatan harga dan jumlah barang.</p>
+            </div>
+
+            <div class="rounded-xl bg-amber-500/10 border border-amber-400/30 p-2.5">
+              <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold mb-0.5">Catatan Penting</div>
+              <p id="hud-fact" class="text-amber-100/95 leading-relaxed">Kelangkaan bukan berarti barang tidak ada sama sekali, melainkan jumlah alat pemuas lebih sedikit dibanding kebutuhan.</p>
+            </div>
+
+            <!-- Direct 3D Object Manipulation Controls -->
+            <div id="hud-manipulate" class="pt-2 border-t border-slate-700/70 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] uppercase tracking-wider text-slate-300 font-bold">Manipulasi Objek Terpilih</span>
+                <button id="btn-reset-obj" class="text-[10px] text-sky-300 hover:text-sky-200 underline">Reset Objek</button>
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] text-slate-300 mb-0.5">
+                  <span>Rotasi Y</span><span id="val-rot-y">0°</span>
+                </div>
+                <input id="slider-rot-y" type="range" min="-180" max="180" value="0" class="w-full accent-sky-400 h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] text-slate-300 mb-0.5">
+                  <span>Skala Objek</span><span id="val-scale">1.00x</span>
+                </div>
+                <input id="slider-scale" type="range" min="0.6" max="1.5" step="0.05" value="1" class="w-full accent-amber-400 h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+              </div>
+              <div class="grid grid-cols-2 gap-1.5 pt-1">
+                <button id="btn-focus-obj" class="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 font-semibold text-[11px] transition flex items-center justify-center gap-1">
+                  <i data-lucide="focus" class="w-3.5 h-3.5"></i> Fokus
+                </button>
+                <button id="btn-detach-or-snap" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-semibold text-[11px] transition flex items-center justify-center gap-1">
+                  <i data-lucide="magnet" class="w-3.5 h-3.5"></i> Lepas / Pasang
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- COLLAPSED HUD REOPEN BUTTON -->
+      <button id="btn-hud-open" class="hidden absolute top-16 right-3 z-20 holo-panel px-3 py-2 rounded-xl text-xs font-bold text-sky-300 hover:text-white flex items-center gap-1.5">
+        <i data-lucide="panel-right-open" class="w-4 h-4"></i> Info Objek
+      </button>
+
+      <!-- BOTTOM 3D CONTROL BAR (Explode, Reassemble, Show All, Isolate, Reset View, Zoom) -->
+      <div id="bottom-3d-bar" class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 holo-panel rounded-2xl px-2.5 py-1.5 flex items-center gap-1.5 flex-nowrap overflow-x-auto justify-center max-w-[96%]">
+        <button id="btn-explode" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600/70 bg-slate-900/80 text-slate-100 hover:border-sky-400 transition flex items-center gap-1.5">
+          <i data-lucide="expand" class="w-3.5 h-3.5 text-amber-300"></i> EXPLODE
+        </button>
+        <button id="btn-reassemble" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600/70 bg-slate-900/80 text-slate-100 hover:border-emerald-400 transition flex items-center gap-1.5">
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5 text-emerald-300"></i> REASSEMBLE
+        </button>
+        <button id="btn-show-all" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600/70 bg-slate-900/80 text-slate-100 hover:border-sky-400 transition flex items-center gap-1.5">
+          <i data-lucide="eye" class="w-3.5 h-3.5 text-sky-300"></i> SHOW ALL
+        </button>
+        <button id="btn-isolate" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600/70 bg-slate-900/80 text-slate-100 hover:border-purple-400 transition flex items-center gap-1.5">
+          <i data-lucide="crosshair" class="w-3.5 h-3.5 text-purple-300"></i> ISOLATE
+        </button>
+        <button id="btn-reset-view" class="tool-btn px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-600/70 bg-slate-900/80 text-slate-100 hover:border-sky-400 transition flex items-center gap-1.5">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-slate-300"></i> RESET VIEW
+        </button>
+        <div class="hidden sm:flex items-center gap-1 pl-1.5 ml-1 border-l border-slate-700">
+          <button id="btn-zoom-in" title="Perbesar (Zoom In)" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-600/60">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btn-zoom-out" title="Perkecil (Zoom Out)" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-600/60">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- SIMULATOR BOTTOM HUD BAR (Visible only in Simulator module) -->
+      <div id="simulator-bar" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-25 w-[94%] max-w-4xl holo-panel holo-glow rounded-2xl p-3 flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="sim-step-badge" class="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 border border-amber-400/40 text-xs font-bold">Langkah 1 / 6</span>
+            <h3 id="sim-step-title" class="font-display font-bold text-sm sm:text-base text-white">Kelangkaan sebagai Inti Masalah Ekonomi</h3>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="sim-prev" title="Langkah Sebelumnya" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-white flex items-center gap-1">
+              <i data-lucide="skip-back" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="sim-play-pause" class="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs flex items-center gap-1.5">
+              <i data-lucide="play" class="w-3.5 h-3.5"></i> <span>PLAY</span>
+            </button>
+            <button id="sim-next" title="Langkah Berikutnya" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-white flex items-center gap-1">
+              <i data-lucide="skip-forward" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="sim-replay" title="Ulangi Simulasi" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-white flex items-center gap-1">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            </button>
+            <select id="sim-speed" class="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-xs text-sky-200 font-semibold">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="1.5">1.5x</option>
+              <option value="2">2x</option>
+            </select>
+            <button id="sim-cam-track" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/25 border border-emerald-400/50 text-emerald-200 text-xs font-semibold flex items-center gap-1">
+              <i data-lucide="video" class="w-3.5 h-3.5"></i> <span class="hidden sm:inline">Kamera</span>
+            </button>
+          </div>
+        </div>
+        <p id="sim-step-desc" class="text-xs text-slate-200 leading-relaxed"></p>
+        <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div id="sim-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-sky-400 transition-all duration-300" style="width: 16.6%"></div>
+        </div>
+      </div>
+
+      <!-- INTERACTIVE LAB OVERLAY (Module: lab) -->
+      <section id="panel-lab" class="hidden overlay-sheet holo-panel">
+        <div class="px-4 py-3 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/55">
+          <div>
+            <h2 class="font-display font-bold text-base sm:text-lg text-white flex items-center gap-2">
+              <i data-lucide="flask-conical" class="w-5 h-5 text-sky-400"></i> Laboratorium Simulasi Ekonomi
+            </h2>
+            <p class="text-xs text-slate-300">Uji hukum permintaan &amp; penawaran, skala prioritas, prinsip ekonomi, dan nilai guna barang.</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button data-lab-tab="market" class="lab-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950">Permintaan &amp; Penawaran</button>
+            <button data-lab-tab="priority" class="lab-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 border border-slate-600">Skala Prioritas &amp; Prinsip</button>
+            <button data-lab-tab="utility" class="lab-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 border border-slate-600">4 Nilai Guna</button>
+            <button data-close-overlay class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 ml-1" title="Kembali ke 3D">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto p-4">
+          <!-- Lab Tab 1: Demand & Supply -->
+          <div id="lab-tab-market" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-5 space-y-3">
+              <div class="bg-slate-900/75 border border-slate-700/70 rounded-2xl p-3.5 space-y-3">
+                <h3 class="font-bold text-sm text-sky-300">Pengaturan Harga &amp; Kondisi Pasar</h3>
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-200">Tingkat Harga Barang (P)</span>
+                    <span id="lab-price-val" class="font-bold text-amber-300">Rp15.000</span>
+                  </div>
+                  <input id="lab-price-slider" type="range" min="5000" max="25000" step="1000" value="15000" class="w-full accent-amber-400 cursor-pointer" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-200">Pendapatan / Selera Pembeli (Geser Permintaan)</span>
+                    <span id="lab-demand-shift-val" class="font-bold text-sky-300">Normal</span>
+                  </div>
+                  <input id="lab-demand-shift" type="range" min="-20" max="20" step="5" value="0" class="w-full accent-sky-400 cursor-pointer" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-200">Teknologi / Biaya Produksi (Geser Penawaran)</span>
+                    <span id="lab-supply-shift-val" class="font-bold text-emerald-300">Normal</span>
+                  </div>
+                  <input id="lab-supply-shift" type="range" min="-20" max="20" step="5" value="0" class="w-full accent-emerald-400 cursor-pointer" />
+                </div>
+                <button id="btn-lab-eq" class="w-full py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/50 text-emerald-200 text-xs font-bold transition">
+                  Temukan Harga Keseimbangan (Harga Pasar)
+                </button>
+              </div>
+              <div class="bg-slate-900/75 border border-slate-700/70 rounded-2xl p-3.5 space-y-2 text-xs">
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="p-2.5 rounded-xl bg-sky-500/10 border border-sky-400/30">
+                    <div class="text-slate-400 text-[10px]">Jumlah Diminta (Qd)</div>
+                    <div id="lab-qd" class="text-lg font-bold text-sky-300">50 unit</div>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-400/30">
+                    <div class="text-slate-400 text-[10px]">Jumlah Ditawarkan (Qs)</div>
+                    <div id="lab-qs" class="text-lg font-bold text-emerald-300">50 unit</div>
+                  </div>
+                </div>
+                <div id="lab-market-status" class="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 font-semibold">
+                  Harga Keseimbangan tercapai! Jumlah diminta sama dengan jumlah ditawarkan.
+                </div>
+                <p class="text-slate-300 leading-relaxed">
+                  <strong>Hukum Permintaan:</strong> bila harga naik jumlah barang diminta turun, bila harga turun jumlah diminta naik (kurva menurun dari kiri atas ke kanan bawah). <strong>Hukum Penawaran:</strong> bila harga naik jumlah ditawarkan bertambah, bila harga turun jumlah ditawarkan berkurang (kurva naik dari kiri bawah ke kanan atas).
+                </p>
+              </div>
+            </div>
+            <div class="lg:col-span-7 bg-slate-900/80 border border-slate-700/70 rounded-2xl p-4 flex flex-col justify-between">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-bold text-white">Grafik Kurva Permintaan (D) &amp; Penawaran (S)</span>
+                <span id="lab-eq-readout" class="text-xs font-semibold text-amber-300">Keseimbangan: Rp15.000 • 50 unit</span>
+              </div>
+              <svg id="lab-curve-svg" viewBox="0 0 520 320" class="w-full h-64 sm:h-72 rounded-xl bg-slate-950/70 border border-slate-800"></svg>
+              <div class="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-300">
+                <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-sky-400 inline-block rounded"></span> Kurva Permintaan (D)</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-1 bg-emerald-400 inline-block rounded"></span> Kurva Penawaran (S)</span>
+                <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span> Harga Keseimbangan</span>
+                <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-400 inline-block"></span> Harga Aktif</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lab Tab 2: Priority Scale & Economic Principle -->
+          <div id="lab-tab-priority" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-7 bg-slate-900/75 border border-slate-700/70 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-bold text-sm text-amber-300">Simulasi Kelangkaan &amp; Skala Prioritas</h3>
+                  <p class="text-xs text-slate-300">Rumus: <span class="font-mono text-sky-200">kebutuhan &gt; alat pemuas ⇒ kelangkaan ⇒ masalah ekonomi</span></p>
+                </div>
+                <div class="text-right">
+                  <div class="text-[10px] text-slate-400">Uang Tersedia (Alat Pemuas)</div>
+                  <div id="budget-left" class="font-bold text-base text-emerald-300">Rp200.000</div>
+                </div>
+              </div>
+              <p class="text-xs text-slate-300">Pilih kebutuhan yang paling penting terlebih dahulu (Primer → Sekunder → Tersier) dengan anggaran terbatas Rp200.000:</p>
+              <div id="priority-items-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+              <div id="priority-feedback" class="p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-xs text-slate-200">
+                Centang item untuk menyusun skala prioritas belanjamu!
+              </div>
+            </div>
+            <div class="lg:col-span-5 bg-slate-900/75 border border-slate-700/70 rounded-2xl p-4 space-y-3">
+              <h3 class="font-bold text-sm text-sky-300">Tantangan Prinsip Ekonomi (Beli Sepatu)</h3>
+              <p class="text-xs text-slate-300 leading-relaxed">Sepatu dengan <strong>kualitas sama</strong> dijual di tiga toko berbeda di pasar. Berdasarkan <strong>prinsip ekonomi</strong>, toko mana yang paling tepat dipilih?</p>
+              <div class="space-y-2" id="shoe-store-choices">
+                <button data-store="A" class="store-btn w-full text-left p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-600 transition flex items-center justify-between">
+                  <div><div class="font-bold text-sm text-white">Toko A</div><div class="text-[11px] text-slate-400">Kualitas sama</div></div>
+                  <span class="font-bold text-amber-300 text-sm">Rp150.000</span>
+                </button>
+                <button data-store="B" class="store-btn w-full text-left p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-600 transition flex items-center justify-between">
+                  <div><div class="font-bold text-sm text-white">Toko B</div><div class="text-[11px] text-slate-400">Kualitas sama</div></div>
+                  <span class="font-bold text-amber-300 text-sm">Rp149.000</span>
+                </button>
+                <button data-store="C" class="store-btn w-full text-left p-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-600 transition flex items-center justify-between">
+                  <div><div class="font-bold text-sm text-white">Toko C</div><div class="text-[11px] text-slate-400">Kualitas sama</div></div>
+                  <span class="font-bold text-amber-300 text-sm">Rp149.500</span>
+                </button>
+              </div>
+              <div id="shoe-store-feedback" class="p-3 rounded-xl bg-slate-950/70 border border-slate-700 text-xs text-slate-300">
+                Pilih salah satu toko di atas untuk menguji prinsip ekonomi.
+              </div>
+            </div>
+          </div>
+
+          <!-- Lab Tab 3: 4 Utilities -->
+          <div id="lab-tab-utility" class="hidden grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="p-4 rounded-2xl bg-slate-900/80 border border-sky-400/35 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-display font-bold text-base text-sky-300">1. Form Utility (Nilai Guna Bentuk)</span>
+                <button data-jump-3d="kios_produksi" class="text-[11px] px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-200 border border-sky-400/40 hover:bg-sky-500/35">Lihat di 3D</button>
+              </div>
+              <p class="text-xs text-slate-200 leading-relaxed">Menambah nilai guna dengan mengubah bentuk barang. Contoh dalam materi: <strong>kedelai</strong> diolah menjadi <strong>tahu atau tempe</strong>, serta proses barang mentah (<strong>padi</strong>) → setengah jadi (<strong>tepung</strong>) → jadi (<strong>nasi, kue</strong>).</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-900/80 border border-emerald-400/35 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-display font-bold text-base text-emerald-300">2. Place Utility (Nilai Guna Tempat)</span>
+                <button data-jump-3d="gerobak_distribusi" class="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 hover:bg-emerald-500/35">Lihat di 3D</button>
+              </div>
+              <p class="text-xs text-slate-200 leading-relaxed">Menambah nilai guna karena perbedaan tempat. Contoh dalam materi: <strong>pasir</strong> yang dipindahkan ke <strong>toko bangunan</strong> menjadi jauh lebih berguna bagi pembeli.</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-900/80 border border-amber-400/35 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-display font-bold text-base text-amber-300">3. Time Utility (Nilai Guna Waktu)</span>
+                <button data-jump-3d="menara_inovasi" class="text-[11px] px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-200 border border-amber-400/40 hover:bg-amber-500/35">Lihat di 3D</button>
+              </div>
+              <p class="text-xs text-slate-200 leading-relaxed">Menambah nilai guna karena digunakan pada waktu yang tepat. Contoh dalam materi: <strong>jaket saat cuaca dingin</strong> dan <strong>payung saat hujan</strong>.</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-900/80 border border-purple-400/35 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-display font-bold text-base text-purple-300">4. Ownership Utility (Nilai Guna Kepemilikan)</span>
+                <button data-jump-3d="toko_prinsip" class="text-[11px] px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-200 border border-purple-400/40 hover:bg-purple-500/35">Lihat di 3D</button>
+              </div>
+              <p class="text-xs text-slate-200 leading-relaxed">Menambah nilai guna karena perpindahan kepemilikan. Contoh dalam materi: <strong>sepatu dari toko</strong> berpindah kepemilikan ke <strong>pembeli yang memakainya</strong>.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- INTERACTIVE QUIZ OVERLAY (Module: quiz) -->
+      <section id="panel-quiz" class="hidden overlay-sheet holo-panel">
+        <div class="px-4 py-3 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/55">
+          <div>
+            <h2 class="font-display font-bold text-base sm:text-lg text-white flex items-center gap-2">
+              <i data-lucide="award" class="w-5 h-5 text-amber-400"></i> Kuis Interaktif IPS Kelas 7 SMP
+            </h2>
+            <p class="text-xs text-slate-300">Evaluasi berbasis Kurikulum Merdeka • Soal teracak otomatis &amp; nilai tersimpan.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="quiz-timer-badge" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-xs font-mono text-sky-300">00:00</span>
+            <button id="btn-quiz-restart" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-xs font-bold">Acak &amp; Ulangi</button>
+            <button data-close-overlay class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200" title="Kembali ke 3D">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div id="quiz-content" class="flex-1 overflow-y-auto p-4 sm:p-6 max-w-3xl mx-auto w-full"></div>
+      </section>
+
+      <!-- LEARNING GALLERY OVERLAY (Module: gallery) -->
+      <section id="panel-gallery" class="hidden overlay-sheet holo-panel">
+        <div class="px-4 py-3 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/55">
+          <div>
+            <h2 class="font-display font-bold text-base sm:text-lg text-white flex items-center gap-2">
+              <i data-lucide="layout-grid" class="w-5 h-5 text-emerald-400"></i> Galeri Belajar: Ringkasan Konsep &amp; Istilah
+            </h2>
+            <p class="text-xs text-slate-300">Seluruh materi bab Kelangkaan, Kebutuhan, Produksi-Distribusi-Konsumsi, Pasar, IPTEK, &amp; Inovasi.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="gallery-search" type="search" placeholder="Cari konsep (mis. kelangkaan, pasar)..." class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-sky-400 w-48 sm:w-60" />
+            <button data-close-overlay class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200" title="Kembali ke 3D">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div id="gallery-grid" class="flex-1 overflow-y-auto p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 content-start"></div>
+      </section>
+
+      <!-- TEACHER DASHBOARD OVERLAY (Module: teacher) -->
+      <section id="panel-teacher" class="hidden overlay-sheet holo-panel">
+        <div class="px-4 py-3 border-b border-slate-700/80 flex flex-wrap items-center justify-between gap-2 bg-slate-950/55">
+          <div>
+            <h2 class="font-display font-bold text-base sm:text-lg text-white flex items-center gap-2">
+              <i data-lucide="graduation-cap" class="w-5 h-5 text-purple-400"></i> Dasbor Guru — Kurikulum Merdeka
+            </h2>
+            <p class="text-xs text-slate-300">IPS Kelas 7 SMP • Permendikbudristek 12/2024 &amp; Penyesuaian Permendikdasmen 13/2025.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-export-report" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Ekspor Laporan JSON
+            </button>
+            <button id="btn-reset-all-progress" class="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold">Reset Kemajuan</button>
+            <button data-close-overlay class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200" title="Kembali ke 3D">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+        <div id="teacher-content" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+      </section>
+
+      <!-- HELP MODAL (In-page, sandbox-safe) -->
+      <div id="help-modal" class="hidden absolute inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="holo-panel holo-glow rounded-2xl max-w-lg w-full p-5 space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-700 pb-2">
+            <h3 class="font-display font-bold text-base text-white">Panduan Interaksi 3D — Rani Studio</h3>
+            <button id="btn-close-help" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300"><i data-lucide="x" class="w-4 h-4"></i></button>
+          </div>
+          <ul class="text-xs text-slate-200 space-y-2 leading-relaxed">
+            <li><strong>Putar Kamera:</strong> Seret area kosong dengan mouse atau satu jari.</li>
+            <li><strong>Zoom In / Out:</strong> Gulir roda mouse, cubit layar sentuh, atau gunakan tombol <strong>+ / −</strong>.</li>
+            <li><strong>Pilih Objek 3D:</strong> Klik langsung salah satu dari 8 komponen pasar 3D untuk membuka HUD Holografik.</li>
+            <li><strong>Explode &amp; Zero-Gravity Orbit:</strong> Tekan <strong>EXPLODE</strong> agar 8 komponen pasar melayang mengorbit.</li>
+            <li><strong>Drag &amp; Drop 3D + Snap:</strong> Saat mode <strong>Perakitan / EXPLODE</strong>, seret komponen 3D langsung ke bayangan slot targetnya hingga menempel otomatis!</li>
+          </ul>
+          <div class="pt-1 flex justify-end">
+            <button id="btn-ok-help" class="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Mengerti</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function() {
+    'use strict';
+
+    // =========================================================================
+    // 1. GROUNDED CURRICULUM DATA (Strictly from user's IPS Kelas 7 SMP material)
+    // =========================================================================
+    const LEARNING_OBJECTIVES = [
+      'Menjelaskan konsep kelangkaan sebagai inti masalah ekonomi.',
+      'Mengklasifikasikan kebutuhan manusia menurut intensitas, sifat, waktu, dan subjek.',
+      'Membedakan barang ekonomis dan barang bebas serta barang substitusi dan komplementer.',
+      'Menjelaskan tindakan, motif, dan prinsip ekonomi beserta penerapannya.',
+      'Mendeskripsikan kegiatan produksi, distribusi, dan konsumsi beserta faktor produksinya.',
+      'Menjelaskan hukum permintaan dan penawaran serta fungsi pasar dalam kegiatan ekonomi.',
+      'Menganalisis peran IPTEK dan kewirausahaan dalam kegiatan ekonomi.'
+    ];
+
+    const MARKET_PARTS = [
+      {
+        id: 'plaza_pasar',
+        name: 'Alun-Alun Pasar & Jembatan',
+        shortName: 'Alun-Alun Pasar',
+        category: 'Pasar & Kebutuhan Kelompok',
+        color: '#f59e0b',
+        initialPos: [0, 0, 0],
+        explodedPos: [0, -2.4, 0],
+        orbitRadius: 0.4,
+        orbitSpeed: 0.25,
+        funcText: 'Sarana fisik (pasar konkret) tempat bertemunya penjual dan pembeli, sekaligus contoh kebutuhan kelompok yang dipenuhi bersama.',
+        descText: 'Pasar secara luas adalah sarana bertemunya penjual dan pembeli, langsung maupun tidak langsung, untuk mencapai kesepakatan harga dan jumlah barang. Jalan, jembatan, sekolah, dan pasar adalah contoh kebutuhan kelompok. Pasar juga berperan mendorong pembangunan daerah dan menyerap tenaga kerja.',
+        factText: 'Unsur pembentuk pasar meliputi: barang yang diperjualbelikan, penjual dan pembeli, kesepakatan, serta media komunikasi.'
+      },
+      {
+        id: 'kios_produksi',
+        name: 'Bengkel Produksi & Nilai Guna',
+        shortName: 'Bengkel Produksi',
+        category: 'Produksi & Proses Barang',
+        color: '#ef4444',
+        initialPos: [-4.6, 0.35, -3.2],
+        explodedPos: [-7.8, 3.4, -5.2],
+        orbitRadius: 0.65,
+        orbitSpeed: 0.38,
+        funcText: 'Tempat produsen menghasilkan barang atau jasa dan menambah nilai guna bentuk (form utility).',
+        descText: 'Produsen harus menjawab tiga pertanyaan: barang apa yang diproduksi (what), bagaimana cara memproduksinya (how), dan untuk siapa (whom). Berdasarkan proses pembuatannya, barang bergerak dari mentah (padi) menjadi setengah jadi (tepung) lalu jadi (nasi, kue). Contoh form utility: kedelai diubah menjadi tahu atau tempe.',
+        factText: 'Tujuan produksi adalah memenuhi kebutuhan konsumen, memperoleh laba, dan menjaga kelangsungan penyediaan barang atau jasa.'
+      },
+      {
+        id: 'gerobak_distribusi',
+        name: 'Gerobak & Jalur Distribusi',
+        shortName: 'Gerobak Distribusi',
+        category: 'Distribusi & Place Utility',
+        color: '#10b981',
+        initialPos: [4.6, 0.35, -3.2],
+        explodedPos: [7.6, 3.0, -4.8],
+        orbitRadius: 0.7,
+        orbitSpeed: 0.42,
+        funcText: 'Menyalurkan barang dari produsen ke konsumen melalui jalur langsung, semi langsung, atau tidak langsung.',
+        descText: 'Distribusi adalah kegiatan menyalurkan barang atau jasa dari produsen kepada konsumen (pelakunya distributor). Ada 3 cara: langsung (misalnya pedagang sate), semi langsung (perantara bagian dari produsen), dan tidak langsung (agen, grosir, lalu pedagang kecil). Contoh place utility: pasir dipindahkan ke toko bangunan.',
+        factText: 'Karena sumber daya antardaerah tidak merata, muncul interaksi antardaerah dan persoalan distribusi.'
+      },
+      {
+        id: 'lapak_kebutuhan',
+        name: 'Lapak Kebutuhan & Skala Prioritas',
+        shortName: 'Lapak Kebutuhan',
+        category: 'Kelangkaan & Klasifikasi Barang',
+        color: '#3b82f6',
+        initialPos: [-4.8, 0.35, 2.8],
+        explodedPos: [-8.0, 2.6, 4.6],
+        orbitRadius: 0.6,
+        orbitSpeed: 0.35,
+        funcText: 'Menampilkan ragam kebutuhan (primer, sekunder, tersier) dan klasifikasi barang ekonomis, substitusi, serta komplementer.',
+        descText: 'Kebutuhan manusia tidak terbatas sedangkan alat pemuas terbatas sehingga terjadi kelangkaan (kebutuhan > alat pemuas). Kebutuhan primer (makan, pakaian, perumahan), sekunder (lemari, radio), tersier (barang mewah). Barang substitusi saling menggantikan (nasi dengan singkong); barang komplementer saling melengkapi (motor dengan bensin).',
+        factText: 'Barang ekonomis perlu pengorbanan karena jumlahnya terbatas, sedangkan barang bebas melimpah tanpa pengorbanan seperti sinar matahari dan udara.'
+      },
+      {
+        id: 'toko_prinsip',
+        name: 'Deretan Toko Prinsip Ekonomi',
+        shortName: 'Toko Prinsip',
+        category: 'Tindakan, Motif & Prinsip Ekonomi',
+        color: '#8b5cf6',
+        initialPos: [4.8, 0.35, 2.8],
+        explodedPos: [7.8, 2.8, 4.8],
+        orbitRadius: 0.65,
+        orbitSpeed: 0.36,
+        funcText: 'Menerapkan prinsip ekonomi (pengorbanan terkecil untuk hasil sama) dan nilai guna kepemilikan (ownership utility).',
+        descText: 'Tindakan ekonomi harus rasional, jujur, dan bertanggung jawab, didorong motif ekonomi (memenuhi kebutuhan, berbuat sosial, memperoleh penghargaan, atau kekuasaan). Sepatu berpindah dari toko ke pembeli menghasilkan ownership utility.',
+        factText: 'Sepatu berkualitas sama dijual di Toko A Rp150.000, Toko B Rp149.000, dan Toko C Rp149.500. Sesuai prinsip ekonomi, pilihan terbaik adalah Toko B.'
+      },
+      {
+        id: 'timbangan_harga',
+        name: 'Panggung Harga Keseimbangan',
+        shortName: 'Harga Keseimbangan',
+        category: 'Permintaan, Penawaran & Fungsi Pasar',
+        color: '#eab308',
+        initialPos: [0, 0.4, 0.2],
+        explodedPos: [0, 4.8, 0.6],
+        orbitRadius: 0.5,
+        orbitSpeed: 0.3,
+        funcText: 'Pusat tawar-menawar penjual dan pembeli yang membentuk harga keseimbangan (harga pasar).',
+        descText: 'Menurut hukum permintaan, bila harga naik jumlah diminta turun (kurva turun kiri atas ke kanan bawah). Menurut hukum penawaran, bila harga naik jumlah ditawarkan naik (kurva naik kiri bawah ke kanan atas). Harga keseimbangan tercapai saat jumlah diminta sama dengan jumlah ditawarkan.',
+        factText: 'Pasar berfungsi sebagai sarana distribusi, pembentuk harga melalui tawar-menawar, dan promosi produk. Permintaan terdiri atas efektif dan potensial.'
+      },
+      {
+        id: 'paviliun_iptek',
+        name: 'Paviliun IPTEK & Pasar Abstrak',
+        shortName: 'Paviliun IPTEK',
+        category: 'Peran IPTEK & Dampaknya',
+        color: '#06b6d4',
+        initialPos: [0, 0.35, -4.7],
+        explodedPos: [0.4, 3.8, -8.2],
+        orbitRadius: 0.6,
+        orbitSpeed: 0.4,
+        funcText: 'Menunjukkan peran IPTEK dalam produksi, distribusi, konsumsi, serta transaksi pasar abstrak.',
+        descText: 'IPTEK adalah hasil kebudayaan manusia yang memudahkan aktivitas ekonomi: membantu penggunaan mesin dan pengolahan bahan baku (produksi), memperlancar dan mempercepat barang sampai ke konsumen (distribusi), serta memudahkan konsumen memperoleh barang (konsumsi).',
+        factText: 'IPTEK juga berdampak negatif seperti polusi, kerusakan lingkungan, dan rasa malas akibat terlalu banyak menggunakan gawai, sehingga harus dipakai secara bijak.'
+      },
+      {
+        id: 'menara_inovasi',
+        name: 'Kios Kreativitas, Inovasi & Konsumsi',
+        shortName: 'Kios Inovasi',
+        category: 'Kreativitas, Inovasi & Time Utility',
+        color: '#ec4899',
+        initialPos: [0, 0.35, 4.7],
+        explodedPos: [-0.4, 3.5, 8.2],
+        orbitRadius: 0.6,
+        orbitSpeed: 0.37,
+        funcText: 'Menampilkan hasil kreativitas, inovasi, nilai guna waktu (jaket & payung), serta ragam konsumsi.',
+        descText: 'Kreativitas adalah kemampuan melahirkan gagasan atau karya baru, sedangkan inovasi adalah penerapan hasil penelitian dan eksperimen agar produk lebih menarik, berkualitas, nyaman, dan berdaya saing. Konsumsi bisa berangsur (buku, sepeda) atau sekaligus habis (makanan, minuman) oleh rumah tangga keluarga, perusahaan, dan negara (APBN).',
+        factText: 'Time utility menambah guna karena waktu yang tepat, misalnya jaket saat cuaca dingin dan payung saat hujan.'
+      }
+    ];
+
+    const SIMULATION_STEPS = [
+      {
+        step: 1,
+        targetId: 'lapak_kebutuhan',
+        title: '1. Kelangkaan & Kebutuhan Manusia',
+        desc: 'Manusia sebagai makhluk ekonomi (homo economicus) dan makhluk sosial memiliki kebutuhan tak terbatas, sementara alat pemuas terbatas (kebutuhan > alat pemuas ⇒ kelangkaan). Karena itu disusun skala prioritas dari primer, sekunder, hingga tersier.',
+        flowFrom: 'lapak_kebutuhan',
+        flowTo: 'kios_produksi'
+      },
+      {
+        step: 2,
+        targetId: 'kios_produksi',
+        title: '2. Produksi & Penambahan Nilai Guna',
+        desc: 'Produsen menjawab pertanyaan what, how, dan whom. Bahan mentah (padi) diolah menjadi setengah jadi (tepung) lalu jadi (nasi, kue), atau kedelai diubah menjadi tahu dan tempe (form utility).',
+        flowFrom: 'kios_produksi',
+        flowTo: 'gerobak_distribusi'
+      },
+      {
+        step: 3,
+        targetId: 'gerobak_distribusi',
+        title: '3. Distribusi Menyalurkan Barang ke Pasar',
+        desc: 'Distributor menyalurkan barang secara langsung (seperti pedagang sate), semi langsung, atau tidak langsung (agen, grosir, pedagang kecil) agar barang lebih berguna (place utility) dan kelangsungan produksi terjamin.',
+        flowFrom: 'gerobak_distribusi',
+        flowTo: 'timbangan_harga'
+      },
+      {
+        step: 4,
+        targetId: 'timbangan_harga',
+        title: '4. Tawar-Menawar & Harga Keseimbangan',
+        desc: 'Di pasar, penjual dan pembeli bertemu untuk tawar-menawar. Ketika jumlah barang yang diminta sama dengan jumlah yang ditawarkan, terbentuklah harga keseimbangan (harga pasar).',
+        flowFrom: 'timbangan_harga',
+        flowTo: 'toko_prinsip'
+      },
+      {
+        step: 5,
+        targetId: 'toko_prinsip',
+        title: '5. Prinsip Ekonomi & Kegiatan Konsumsi',
+        desc: 'Konsumen bertindak rasional memilih Toko B (Rp149.000) dibanding Toko A (Rp150.000) dan Toko C (Rp149.500) untuk sepatu berkualitas sama. Terjadi ownership utility saat sepatu berpindah ke pembeli.',
+        flowFrom: 'toko_prinsip',
+        flowTo: 'menara_inovasi'
+      },
+      {
+        step: 6,
+        targetId: 'paviliun_iptek',
+        title: '6. Peran IPTEK, Kreativitas & Inovasi',
+        desc: 'IPTEK mempercepat produksi, distribusi, dan konsumsi, sedangkan kreativitas dan inovasi menghasilkan produk berdaya saing. Teknologi tetap harus dipakai bijak untuk mencegah polusi, kerusakan lingkungan, dan rasa malas.',
+        flowFrom: 'paviliun_iptek',
+        flowTo: 'plaza_pasar'
+      }
+    ];
+
+    const GALLERY_ITEMS = [
+      {
+        title: 'Kelangkaan & Inti Masalah Ekonomi',
+        tag: 'Konsep Dasar',
+        partId: 'lapak_kebutuhan',
+        body: 'Rumus: kebutuhan > alat pemuas ⇒ kelangkaan ⇒ masalah ekonomi. Kelangkaan bukan berarti barang tidak ada sama sekali, melainkan alat pemuas lebih sedikit dibanding kebutuhan sehingga butuh pengorbanan.'
+      },
+      {
+        title: '4 Klasifikasi Kebutuhan Manusia',
+        tag: 'Kebutuhan',
+        partId: 'lapak_kebutuhan',
+        body: 'Intensitas: primer (makan, pakaian, perumahan), sekunder (lemari, radio), tersier (barang mewah). Sifat: jasmani & rohani. Waktu: sekarang & masa depan. Subjek: individual (sepatu, kacamata) & kelompok (jalan, jembatan, sekolah, pasar).'
+      },
+      {
+        title: 'Klasifikasi Alat Pemuas Kebutuhan',
+        tag: 'Barang & Jasa',
+        partId: 'kios_produksi',
+        body: 'Cara memperoleh: barang ekonomis vs barang bebas (sinar matahari, udara). Hubungan: substitusi (nasi–singkong) vs komplementer (motor–bensin). Tujuan: produksi (mesin) vs konsumsi (buku, alat tulis). Proses: mentah (padi) → setengah jadi (tepung) → jadi (nasi, kue).'
+      },
+      {
+        title: 'Tindakan, Motif & Prinsip Ekonomi',
+        tag: 'Perilaku Ekonomi',
+        partId: 'toko_prinsip',
+        body: 'Motif ekonomi: memenuhi kebutuhan, berbuat sosial, memperoleh penghargaan, atau kekuasaan. Prinsip ekonomi bukan berarti pelit, melainkan berpikir rasional membandingkan pengorbanan dan hasil (contoh: memilih Toko B Rp149.000).'
+      },
+      {
+        title: 'Produksi & 4 Nilai Guna (Utilitas)',
+        tag: 'Kegiatan Ekonomi',
+        partId: 'kios_produksi',
+        body: 'Menjawab what, how, whom. 4 utilitas: Form utility (kedelai → tahu/tempe), Place utility (pasir ke toko bangunan), Time utility (jaket saat dingin, payung saat hujan), Ownership utility (sepatu dari toko ke pembeli).'
+      },
+      {
+        title: 'Distribusi & Konsumsi',
+        tag: 'Kegiatan Ekonomi',
+        partId: 'gerobak_distribusi',
+        body: 'Distribusi: langsung (pedagang sate), semi langsung, dan tidak langsung (agen → grosir → pedagang kecil). Konsumsi: berangsur (buku, sepeda) atau sekaligus habis (makanan, minuman) oleh rumah tangga keluarga, perusahaan, dan negara (APBN).'
+      },
+      {
+        title: 'Hukum Permintaan, Penawaran & Keseimbangan',
+        tag: 'Mekanisme Harga',
+        partId: 'timbangan_harga',
+        body: 'Hukum permintaan: harga naik → jumlah diminta turun (efektif vs potensial). Hukum penawaran: harga naik → jumlah ditawarkan naik. Harga keseimbangan terbentuk saat jumlah diminta sama dengan jumlah ditawarkan.'
+      },
+      {
+        title: 'Pasar & Struktur Persaingannya',
+        tag: 'Pasar',
+        partId: 'plaza_pasar',
+        body: 'Fungsi pasar: distribusi, pembentuk harga, promosi. Macam: wujud (konkret/abstrak), jenis barang, luas distribusi (setempat–internasional), waktu (harian–tahunan), serta persaingan sempurna (banyak penjual/pembeli, barang homogen) vs tidak sempurna.'
+      },
+      {
+        title: 'IPTEK, Kreativitas & Inovasi',
+        tag: 'Pengembangan Ekonomi',
+        partId: 'paviliun_iptek',
+        body: 'IPTEK mempermudah produksi, distribusi, dan konsumsi namun berisiko polusi, kerusakan lingkungan, dan rasa malas akibat gawai. Kreativitas melahirkan gagasan baru; inovasi menerapkan penelitian/eksperimen agar produk lebih berdaya saing.'
+      }
+    ];
+
+    const QUIZ_BANK = [
+      {
+        id: 'q1',
+        type: 'Pilihan Ganda',
+        question: 'Apa arti yang tepat dari kelangkaan sebagai inti masalah ekonomi?',
+        options: [
+          'Barang dan jasa tidak ada sama sekali di seluruh dunia',
+          'Jumlah alat pemuas kebutuhan lebih sedikit dibanding kebutuhan manusia',
+          'Harga semua barang di pasar selalu turun setiap tahun',
+          'Manusia tidak membutuhkan orang lain untuk memenuhi kebutuhannya'
+        ],
+        answer: 1,
+        hint: 'Ingat rumus: kebutuhan > alat pemuas ⇒ kelangkaan.',
+        explanation: 'Kelangkaan bukan berarti barang tidak ada sama sekali, melainkan jumlah alat pemuas lebih sedikit dibanding kebutuhan sehingga perlu pengorbanan.'
+      },
+      {
+        id: 'q2',
+        type: 'Studi Kasus Prinsip Ekonomi',
+        question: 'Sepatu dengan kualitas sama dijual di Toko A Rp150.000, Toko B Rp149.000, dan Toko C Rp149.500. Berdasarkan prinsip ekonomi, toko mana yang paling tepat dipilih?',
+        options: [
+          'Toko A karena harganya paling tinggi',
+          'Toko B karena memberi hasil sama dengan pengorbanan paling kecil',
+          'Toko C karena harganya berada di tengah',
+          'Ketiganya sama saja karena kualitasnya berbeda'
+        ],
+        answer: 1,
+        hint: 'Prinsip ekonomi mempertimbangkan pengorbanan sekecil mungkin untuk hasil tertentu.',
+        explanation: 'Pilihan terbaik adalah Toko B (Rp149.000) karena memberikan hasil yang sama dengan pengorbanan paling kecil.'
+      },
+      {
+        id: 'q3',
+        type: 'Klasifikasi Barang',
+        question: 'Pasangan barang berikut yang merupakan contoh barang komplementer (saling melengkapi) sesuai materi adalah...',
+        options: [
+          'Nasi dengan singkong',
+          'Sinar matahari dengan udara',
+          'Motor dengan bensin',
+          'Padi dengan tepung'
+        ],
+        answer: 2,
+        hint: 'Nasi dengan singkong saling menggantikan (substitusi), sedangkan komplementer saling melengkapi.',
+        explanation: 'Motor dengan bensin adalah barang komplementer yang saling melengkapi, sedangkan nasi dengan singkong adalah barang substitusi.'
+      },
+      {
+        id: 'q4',
+        type: 'Nilai Guna (Utilitas)',
+        question: 'Jaket yang digunakan saat cuaca dingin dan payung saat hujan merupakan contoh penambahan nilai guna...',
+        options: [
+          'Form utility (nilai guna bentuk)',
+          'Place utility (nilai guna tempat)',
+          'Time utility (nilai guna waktu)',
+          'Ownership utility (nilai guna kepemilikan)'
+        ],
+        answer: 2,
+        hint: 'Perhatikan kata kuncinya: digunakan pada saat cuaca dingin atau saat hujan.',
+        explanation: 'Time utility menambah nilai guna barang karena digunakan pada waktu yang tepat, seperti jaket saat cuaca dingin dan payung saat hujan.'
+      },
+      {
+        id: 'q5',
+        type: 'Benar atau Salah',
+        question: 'BENAR atau SALAH: Menurut hukum permintaan, apabila harga suatu barang naik maka jumlah barang yang diminta akan turun.',
+        options: ['Benar', 'Salah'],
+        answer: 0,
+        hint: 'Kurva permintaan menurun dari kiri atas ke kanan bawah.',
+        explanation: 'Benar. Menurut hukum permintaan, bila harga naik jumlah barang yang diminta turun, dan bila harga turun jumlah yang diminta naik.'
+      },
+      {
+        id: 'q6',
+        type: 'Kegiatan Ekonomi',
+        question: 'Pedagang sate yang menjual langsung dagangannya kepada pembeli merupakan contoh cara distribusi...',
+        options: [
+          'Distribusi langsung',
+          'Distribusi semi langsung',
+          'Distribusi tidak langsung melalui grosir',
+          'Distribusi internasional'
+        ],
+        answer: 0,
+        hint: 'Barang berpindah langsung dari produsen kepada konsumen tanpa agen atau grosir.',
+        explanation: 'Distribusi langsung adalah penyaluran barang dari produsen langsung ke konsumen, contohnya pedagang sate.'
+      },
+      {
+        id: 'q7',
+        type: 'Klasifikasi Kebutuhan',
+        question: 'Jalan, jembatan, sekolah, dan pasar menurut subjeknya termasuk kebutuhan...',
+        options: [
+          'Kebutuhan individual',
+          'Kebutuhan kelompok',
+          'Kebutuhan tersier',
+          'Kebutuhan masa depan'
+        ],
+        answer: 1,
+        hint: 'Fasilitas tersebut dirasakan dan dipenuhi bersama oleh masyarakat.',
+        explanation: 'Menurut subjeknya, kebutuhan kelompok adalah kebutuhan yang dipenuhi bersama, seperti jalan, jembatan, sekolah, dan pasar.'
+      },
+      {
+        id: 'q8',
+        type: 'Pasar & IPTEK',
+        question: 'Manakah yang termasuk fungsi pasar dalam kegiatan ekonomi sesuai materi?',
+        options: [
+          'Sarana distribusi, pembentuk harga, dan promosi produk',
+          'Hanya sebagai tempat menyimpan barang mentah',
+          'Menghilangkan seluruh persaingan penjual dan pembeli',
+          'Mencetak uang negara tanpa APBN'
+        ],
+        answer: 0,
+        hint: 'Ada tiga fungsi utama pasar: menyalurkan barang, tawar-menawar harga, dan memperkenalkan produk.',
+        explanation: 'Pasar berfungsi sebagai sarana distribusi, pembentuk harga melalui tawar-menawar, dan promosi produk.'
+      }
+    ];
+
+    const PRIORITY_ITEMS = [
+      { id: 'beras', name: 'Beras & Makanan Pokok', type: 'Primer', cost: 70000, rank: 1 },
+      { id: 'pakaian', name: 'Pakaian Sekolah Harian', type: 'Primer', cost: 65000, rank: 1 },
+      { id: 'buku', name: 'Buku & Alat Tulis (Konsumsi)', type: 'Sekunder', cost: 40000, rank: 2 },
+      { id: 'radio', name: 'Radio Belajar', type: 'Sekunder', cost: 55000, rank: 2 },
+      { id: 'mewah', name: 'Aksesori Barang Mewah', type: 'Tersier', cost: 110000, rank: 3 }
+    ];
+
+    // =========================================================================
+    // 2. PERSISTENT STATE (Sandbox-safe localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'rani_studio_ips7_pasar_v1';
+    const defaultProgress = {
+      exploredIds: [],
+      assembledCount: 8,
+      simCompletedSteps: [],
+      quizBestScore: null,
+      quizBestStars: 0,
+      quizAttempts: 0,
+      lastUpdated: null
+    };
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { ...defaultProgress };
+        return { ...defaultProgress, ...JSON.parse(raw) };
+      } catch (e) {
+        return { ...defaultProgress };
+      }
+    }
+    function saveProgress() {
+      state.progress.lastUpdated = new Date().toISOString();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+      } catch (e) { /* sandbox-safe fallback */ }
+      updateProgressHUD();
+    }
+
+    const state = {
+      module: 'explorer',
+      soundOn: true,
+      showLabels: true,
+      isExploded: false,
+      isolatedId: null,
+      selectedId: null,
+      hoveredId: null,
+      introActive: true,
+      introTime: 0,
+      simPlaying: false,
+      simStepIndex: 0,
+      simSpeed: 1,
+      simCameraTrack: true,
+      simStepTimer: 0,
+      progress: loadProgress(),
+      // Lab state
+      labPrice: 15000,
+      labDemandShift: 0,
+      labSupplyShift: 0,
+      selectedPriorityIds: [],
+      // Quiz state
+      quizQuestions: [],
+      quizIndex: 0,
+      quizScore: 0,
+      quizAnswered: false,
+      quizSeconds: 0,
+      quizInterval: null
+    };
+
+    // =========================================================================
+    // 3. SYNTHESIZED PIXAR-STYLE AUDIO ENGINE (Web Audio API)
+    // =========================================================================
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!state.soundOn) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration = 0.14, type = 'sine', gainVal = 0.12, slideTo = null) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    const SFX = {
+      click: () => playTone(560, 0.08, 'triangle', 0.09, 720),
+      select: () => { playTone(440, 0.1, 'sine', 0.1, 660); setTimeout(() => playTone(660, 0.12, 'sine', 0.08), 55); },
+      explode: () => { playTone(260, 0.28, 'sine', 0.12, 620); setTimeout(() => playTone(420, 0.24, 'triangle', 0.08, 780), 80); },
+      snap: () => { playTone(523.25, 0.12, 'triangle', 0.13); setTimeout(() => playTone(659.25, 0.12, 'triangle', 0.12), 70); setTimeout(() => playTone(783.99, 0.2, 'sine', 0.14), 140); },
+      wrong: () => { playTone(260, 0.16, 'sawtooth', 0.07, 170); },
+      celebrate: () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.24, 'triangle', 0.13), i * 95)); }
+    };
+
+    // =========================================================================
+    // 4. TOAST HELPER
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(text, icon = '✨') {
+      const box = document.getElementById('toast-box');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-text').textContent = text;
+      box.classList.remove('opacity-0', '-translate-y-2');
+      box.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add('opacity-0', '-translate-y-2');
+        box.classList.remove('opacity-100', 'translate-y-0');
+      }, 2800);
+    }
+
+    // =========================================================================
+    // 5. THREE.JS PIXAR-STYLE 3D MARKET ENGINE
+    // =========================================================================
+    const container = document.getElementById('three-container');
+    const labelsLayer = document.getElementById('labels-layer');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x93c5fd);
+    scene.fog = new THREE.FogExp2(0xdbeafe, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 180);
+    camera.position.set(16, 12.5, 18);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    // Pixar-Style Warm Cinematic Lighting
+    const hemiLight = new THREE.HemisphereLight(0xfff7ed, 0x3b82f6, 0.92);
+    hemiLight.position.set(0, 28, 0);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff1d6, 1.45);
+    sunLight.position.set(16, 26, 14);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 65;
+    sunLight.shadow.camera.left = -16;
+    sunLight.shadow.camera.right = 16;
+    sunLight.shadow.camera.top = 16;
+    sunLight.shadow.camera.bottom = -16;
+    sunLight.shadow.bias = -0.0006;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.55);
+    rimLight.position.set(-16, 12, -14);
+    scene.add(rimLight);
+
+    // Stylized Sky Dome & Floating Pixar Clouds
+    function createSkyEnvironment() {
+      const skyCanvas = document.createElement('canvas');
+      skyCanvas.width = 64;
+      skyCanvas.height = 256;
+      const ctx = skyCanvas.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#1d4ed8');
+      grad.addColorStop(0.42, '#60a5fa');
+      grad.addColorStop(0.75, '#fde68a');
+      grad.addColorStop(1, '#fffbeb');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 256);
+      const skyTex = new THREE.CanvasTexture(skyCanvas);
+      const skyGeo = new THREE.SphereGeometry(95, 24, 16);
+      const skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false });
+      scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+      // Floating soft ground island below market
+      const hillGeo = new THREE.CylinderGeometry(16, 12, 3.2, 36);
+      const hillMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.85, metalness: 0.02 });
+      const hill = new THREE.Mesh(hillGeo, hillMat);
+      hill.position.y = -2.1;
+      hill.receiveShadow = true;
+      scene.add(hill);
+
+      // Stylized Pixar Trees around perimeter (decorative environment)
+      const treePositions = [
+        [-10.5, -0.5, -7.5], [10.8, -0.5, -7.2], [-11.2, -0.5, 6.8], [10.6, -0.5, 7.2],
+        [-9.2, -0.5, 0.2], [9.5, -0.5, -0.4]
+      ];
+      treePositions.forEach(([x, y, z], idx) => {
+        const tg = new THREE.Group();
+        const trunk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.22, 0.34, 1.8, 10),
+          new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.9 })
+        );
+        trunk.position.y = 0.9;
+        trunk.castShadow = true;
+        tg.add(trunk);
+        const leafColors = [0x22c55e, 0x16a34a, 0x4ade80];
+        for (let i = 0; i < 3; i++) {
+          const puff = new THREE.Mesh(
+            new THREE.SphereGeometry(0.95 - i * 0.16, 14, 12),
+            new THREE.MeshStandardMaterial({ color: leafColors[(idx + i) % 3], roughness: 0.72 })
+          );
+          puff.position.set((i - 1) * 0.45, 2.0 + (i === 1 ? 0.45 : 0), (i % 2) * 0.25);
+          puff.castShadow = true;
+          tg.add(puff);
+        }
+        tg.position.set(x, y, z);
+        scene.add(tg);
+      });
+
+      // Fluffy Pixar Clouds
+      const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0xfff7ed, emissiveIntensity: 0.18 });
+      const cloudCoords = [[-16, 15, -22], [14, 17, -25], [0, 19, -30], [-22, 14, 10], [20, 16, 8]];
+      cloudCoords.forEach(([x, y, z]) => {
+        const cg = new THREE.Group();
+        [[0,0,0,2.2], [-1.8,-0.3,0.2,1.5], [1.9,-0.2,-0.1,1.6], [0.5,0.8,0.3,1.4]].forEach(([cx,cy,cz,r]) => {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), cloudMat);
+          m.position.set(cx, cy, cz);
+          cg.add(m);
+        });
+        cg.position.set(x, y, z);
+        scene.add(cg);
+      });
+    }
+    createSkyEnvironment();
+
+    // Procedural Canvas Textures (Pixar Warm Stripes, Cobblestone, Chalkboard)
+    function makeStripeTexture(c1, c2, stripes = 8) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const w = 256 / stripes;
+      for (let i = 0; i < stripes; i++) {
+        ctx.fillStyle = i % 2 === 0 ? c1 : c2;
+        ctx.fillRect(i * w, 0, w, 256);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeSignTexture(line1, line2, bg = '#1e293b', fg = '#fef08a') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 192;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 496, 176);
+      ctx.fillStyle = fg;
+      ctx.font = 'bold 44px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(line1, 256, 84);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 32px Inter, sans-serif';
+      ctx.fillText(line2, 256, 140);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeCobbleTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e7e5e4';
+      ctx.fillRect(0, 0, 512, 512);
+      const colors = ['#d6d3d1', '#f5f5f4', '#e5e0d8', '#cbd5e1'];
+      for (let y = 0; y < 512; y += 32) {
+        const offset = (y / 32) % 2 === 0 ? 0 : 16;
+        for (let x = -16; x < 512; x += 32) {
+          ctx.fillStyle = colors[(x + y) % colors.length];
+          ctx.beginPath();
+          ctx.roundRect(x + offset + 2, y + 2, 28, 28, 6);
+          ctx.fill();
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    // Helper: Stylized Pixar Character Figurine (Buyer/Seller)
+    function createPixarFigurine(shirtColor, hatColor = null) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.34, 0.72, 14),
+        new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.55 })
+      );
+      body.position.y = 0.52;
+      body.castShadow = true;
+      g.add(body);
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 16, 14),
+        new THREE.MeshStandardMaterial({ color: 0xfdba74, roughness: 0.6 })
+      );
+      head.position.y = 1.08;
+      head.castShadow = true;
+      g.add(head);
+      if (hatColor) {
+        const brim = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.42, 0.45, 0.07, 16),
+          new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.65 })
+        );
+        brim.position.y = 1.28;
+        g.add(brim);
+        const top = new THREE.Mesh(
+          new THREE.ConeGeometry(0.28, 0.24, 14),
+          new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.65 })
+        );
+        top.position.y = 1.42;
+        g.add(top);
+      }
+      return g;
+    }
+
+    // Helper: Base Stall Frame
+    function createStallBase(woodColor, awningTex, signTex) {
+      const g = new THREE.Group();
+      // Counter
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(3.0, 0.95, 1.5),
+        new THREE.MeshStandardMaterial({ color: woodColor, roughness: 0.72 })
+      );
+      counter.position.y = 0.48;
+      counter.castShadow = true;
+      counter.receiveShadow = true;
+      g.add(counter);
+
+      // Counter Top
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.14, 1.68),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55 })
+      );
+      top.position.y = 1.0;
+      top.castShadow = true;
+      g.add(top);
+
+      // 4 Wooden Pillars
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 });
+      [[-1.35, -0.6], [1.35, -0.6], [-1.35, 0.6], [1.35, 0.6]].forEach(([px, pz]) => {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 2.35, 10), pillarMat);
+        p.position.set(px, 1.2, pz);
+        p.castShadow = true;
+        g.add(p);
+      });
+
+      // Slanted Pixar Awning Roof
+      const roof = new THREE.Mesh(
+        new THREE.BoxGeometry(3.45, 0.18, 2.15),
+        new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.5 })
+      );
+      roof.position.set(0, 2.48, 0.05);
+      roof.rotation.x = 0.16;
+      roof.castShadow = true;
+      g.add(roof);
+
+      // Signboard
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.68, 0.12),
+        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 })
+      );
+      sign.position.set(0, 2.95, 0.55);
+      sign.castShadow = true;
+      g.add(sign);
+      return g;
+    }
+
+    // Build all 8 Modular Interactive 3D Market Parts
+    const partObjects = {}; // id -> { meta, group, targetPos, ghostMesh, installed, userRotY, userScale, orbitAngle }
+    const pickableMeshes = [];
+    let balanceBeamRef = null;
+
+    function buildPartGeometry(meta) {
+      const g = new THREE.Group();
+      g.userData.partId = meta.id;
+
+      if (meta.id === 'plaza_pasar') {
+        const plaza = new THREE.Mesh(
+          new THREE.CylinderGeometry(8.4, 8.8, 0.6, 40),
+          new THREE.MeshStandardMaterial({ map: makeCobbleTexture(), roughness: 0.82 })
+        );
+        plaza.position.y = -0.3;
+        plaza.receiveShadow = true;
+        g.add(plaza);
+
+        // Decorative Golden Center Ring
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(2.35, 0.11, 12, 48),
+          new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.35, metalness: 0.45 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.04;
+        g.add(ring);
+
+        // Arched Mini Bridge (Kebutuhan Kelompok: jembatan)
+        const bridge = new THREE.Mesh(
+          new THREE.TorusGeometry(1.5, 0.25, 10, 24, Math.PI),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.68 })
+        );
+        bridge.position.set(-7.6, -0.1, 0);
+        bridge.rotation.y = Math.PI / 2;
+        bridge.castShadow = true;
+        g.add(bridge);
+      }
+      else if (meta.id === 'kios_produksi') {
+        const stall = createStallBase(
+          0xb45309,
+          makeStripeTexture('#ef4444', '#fffbeb', 10),
+          makeSignTexture('PRODUKSI', 'Padi → Tepung → Kue', '#7f1d1d', '#fde047')
+        );
+        g.add(stall);
+        // Clay Oven
+        const oven = new THREE.Mesh(
+          new THREE.SphereGeometry(0.62, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.65),
+          new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.75 })
+        );
+        oven.position.set(-0.85, 1.05, 0);
+        oven.castShadow = true;
+        g.add(oven);
+        // Crates: Padi (gold), Tepung (white), Kue/Tahu (warm yellow)
+        [[0.05, 0xfacc15], [0.65, 0xf8fafc], [1.2, 0xfb923c]].forEach(([x, col]) => {
+          const item = new THREE.Mesh(
+            new THREE.BoxGeometry(0.45, 0.38, 0.45),
+            new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 })
+          );
+          item.position.set(x, 1.26, 0.15);
+          item.castShadow = true;
+          g.add(item);
+        });
+        const baker = createPixarFigurine(0xef4444, 0xffffff);
+        baker.position.set(0.3, 0, -1.0);
+        g.add(baker);
+      }
+      else if (meta.id === 'gerobak_distribusi') {
+        // Pixar Delivery Cart / Minivan
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 1.1, 1.45),
+          new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.42, metalness: 0.12 })
+        );
+        body.position.set(0, 0.95, 0);
+        body.castShadow = true;
+        g.add(body);
+        const cabin = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 1.25, 1.38),
+          new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.38 })
+        );
+        cabin.position.set(-0.95, 1.25, 0);
+        cabin.castShadow = true;
+        g.add(cabin);
+        // Windshield
+        const glass = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.62, 1.12),
+          new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.15, metalness: 0.3 })
+        );
+        glass.position.set(-1.51, 1.42, 0);
+        g.add(glass);
+        // Cargo Crates (Pasir / Paket Distribusi)
+        [[0.4, 1.72, -0.28, 0xd97706], [0.95, 1.72, 0.25, 0xf59e0b], [0.65, 2.18, 0, 0xb45309]].forEach(([x, y, z, col]) => {
+          const crate = new THREE.Mesh(
+            new THREE.BoxGeometry(0.58, 0.48, 0.58),
+            new THREE.MeshStandardMaterial({ color: col, roughness: 0.72 })
+          );
+          crate.position.set(x, y, z);
+          crate.castShadow = true;
+          g.add(crate);
+        });
+        // 4 Wheels
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+        [[-0.95, 0.4, 0.78], [0.85, 0.4, 0.78], [-0.95, 0.4, -0.78], [0.85, 0.4, -0.78]].forEach(([wx, wy, wz]) => {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.22, 16), wheelMat);
+          w.rotation.x = Math.PI / 2;
+          w.position.set(wx, wy, wz);
+          w.castShadow = true;
+          g.add(w);
+        });
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(1.9, 0.52, 0.08),
+          new THREE.MeshStandardMaterial({ map: makeSignTexture('DISTRIBUSI', 'Place Utility', '#064e3b', '#6ee7b7') })
+        );
+        sign.position.set(0.4, 1.0, 0.76);
+        g.add(sign);
+      }
+      else if (meta.id === 'lapak_kebutuhan') {
+        const stall = createStallBase(
+          0x1d4ed8,
+          makeStripeTexture('#3b82f6', '#eff6ff', 10),
+          makeSignTexture('KEBUTUHAN', 'Primer • Sekunder • Tersier', '#1e3a8a', '#93c5fd')
+        );
+        g.add(stall);
+        // 3 Pyramid Tiers representing Primer, Sekunder, Tersier
+        const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.45, 0.6), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.5 }));
+        t1.position.set(-0.9, 1.3, 0.1);
+        const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.55), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 }));
+        t2.position.set(0, 1.35, 0.1);
+        const t3 = new THREE.Mesh(new THREE.OctahedronGeometry(0.38, 0), new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.2, metalness: 0.6 }));
+        t3.position.set(0.95, 1.48, 0.1);
+        [t1, t2, t3].forEach(m => { m.castShadow = true; g.add(m); });
+        // Mini Glowing Sun Emblem above (Barang Bebas: sinar matahari)
+        const sunOrb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.3, 16, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.65 })
+        );
+        sunOrb.position.set(1.45, 3.1, 0);
+        g.add(sunOrb);
+      }
+      else if (meta.id === 'toko_prinsip') {
+        const stall = createStallBase(
+          0x6d28d9,
+          makeStripeTexture('#8b5cf6', '#f5f3ff', 10),
+          makeSignTexture('PRINSIP EKONOMI', 'Toko B: Rp149.000 ★', '#4c1d95', '#fde047')
+        );
+        g.add(stall);
+        // 3 Shoe Pedestals: Toko A, Toko B (highlighted gold), Toko C
+        [[-0.95, 0x94a3b8, 0.35], [0, 0xfbbf24, 0.55], [0.95, 0x94a3b8, 0.35]].forEach(([x, col, h], idx) => {
+          const ped = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.36, 0.42, h, 14),
+            new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: idx === 1 ? 0.5 : 0.1 })
+          );
+          ped.position.set(x, 1.07 + h / 2, 0.15);
+          ped.castShadow = true;
+          g.add(ped);
+          // Stylized Shoe 3D
+          const shoe = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42, 0.22, 0.24),
+            new THREE.MeshStandardMaterial({ color: idx === 1 ? 0x0ea5e9 : 0x38bdf8, roughness: 0.4 })
+          );
+          shoe.position.set(x, 1.07 + h + 0.12, 0.15);
+          shoe.castShadow = true;
+          g.add(shoe);
+        });
+      }
+      else if (meta.id === 'timbangan_harga') {
+        // Central Podium + Giant Golden Balance Scale
+        const podium = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.75, 1.95, 0.42, 24),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 })
+        );
+        podium.position.y = 0.21;
+        podium.castShadow = true;
+        podium.receiveShadow = true;
+        g.add(podium);
+
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.26, 2.5, 16),
+          new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.28, metalness: 0.65 })
+        );
+        pillar.position.y = 1.65;
+        pillar.castShadow = true;
+        g.add(pillar);
+
+        // Tilting Balance Beam Group
+        const beamGroup = new THREE.Group();
+        beamGroup.position.set(0, 2.85, 0);
+        const beam = new THREE.Mesh(
+          new THREE.BoxGeometry(2.8, 0.14, 0.14),
+          new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.7 })
+        );
+        beam.castShadow = true;
+        beamGroup.add(beam);
+
+        [-1.25, 1.25].forEach((px, idx) => {
+          const pan = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.55, 0.35, 0.16, 18),
+            new THREE.MeshStandardMaterial({ color: idx === 0 ? 0x38bdf8 : 0x34d399, roughness: 0.3, metalness: 0.35 })
+          );
+          pan.position.set(px, -0.78, 0);
+          pan.castShadow = true;
+          beamGroup.add(pan);
+          const cord = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.03, 0.03, 0.78, 8),
+            new THREE.MeshStandardMaterial({ color: 0xfef08a })
+          );
+          cord.position.set(px, -0.39, 0);
+          beamGroup.add(cord);
+        });
+        g.add(beamGroup);
+        balanceBeamRef = beamGroup;
+
+        // Buyer & Seller Figurines
+        const buyer = createPixarFigurine(0x0284c7, 0xfbbf24);
+        buyer.position.set(-1.1, 0.42, 0.8);
+        g.add(buyer);
+        const seller = createPixarFigurine(0x16a34a, 0xef4444);
+        seller.position.set(1.1, 0.42, 0.8);
+        g.add(seller);
+      }
+      else if (meta.id === 'paviliun_iptek') {
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.7, 1.85, 0.35, 8),
+          new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.45 })
+        );
+        base.position.y = 0.18;
+        base.castShadow = true;
+        g.add(base);
+        // Glass Tech Dome + Screen
+        const kiosk = new THREE.Mesh(
+          new THREE.BoxGeometry(2.1, 1.9, 1.2),
+          new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.25, metalness: 0.2 })
+        );
+        kiosk.position.set(0, 1.3, 0);
+        kiosk.castShadow = true;
+        g.add(kiosk);
+        const screen = new THREE.Mesh(
+          new THREE.BoxGeometry(1.75, 1.15, 0.12),
+          new THREE.MeshStandardMaterial({ map: makeSignTexture('IPTEK & PASAR', 'Pasar Abstrak • Bijak', '#083344', '#67e8f9'), emissive: 0x0891b2, emissiveIntensity: 0.25 })
+        );
+        screen.position.set(0, 1.45, 0.62);
+        g.add(screen);
+        // Satellite Dish / Antenna
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.9, 10), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6 }));
+        mast.position.set(0, 2.65, 0);
+        g.add(mast);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 12), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 }));
+        orb.position.set(0, 3.15, 0);
+        g.add(orb);
+      }
+      else if (meta.id === 'menara_inovasi') {
+        const stall = createStallBase(
+          0xbe185d,
+          makeStripeTexture('#ec4899', '#fdf2f8', 10),
+          makeSignTexture('INOVASI & WAKTU', 'Jaket • Payung • Konsumsi', '#831843', '#fbcfe8')
+        );
+        g.add(stall);
+        // Stylized Umbrella (Payung saat hujan - Time Utility)
+        const umbTop = new THREE.Mesh(
+          new THREE.ConeGeometry(0.75, 0.45, 12),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4 })
+        );
+        umbTop.position.set(-0.75, 1.9, 0.15);
+        umbTop.castShadow = true;
+        g.add(umbTop);
+        const umbStick = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8),
+          new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+        );
+        umbStick.position.set(-0.75, 1.45, 0.15);
+        g.add(umbStick);
+        // Stylized Jacket Stand (Jaket saat dingin)
+        const jacket = new THREE.Mesh(
+          new THREE.BoxGeometry(0.62, 0.75, 0.35),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 })
+        );
+        jacket.position.set(0.65, 1.45, 0.15);
+        jacket.castShadow = true;
+        g.add(jacket);
+        // Glowing Idea Lightbulb on top (Kreativitas & Inovasi)
+        const bulb = new THREE.Mesh(
+          new THREE.SphereGeometry(0.32, 16, 14),
+          new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.8 })
+        );
+        bulb.position.set(0, 3.65, 0.4);
+        g.add(bulb);
+      }
+
+      // Mark every child mesh with partId for accurate raycasting
+      g.traverse(child => {
+        if (child.isMesh) {
+          child.userData.partId = meta.id;
+          pickableMeshes.push(child);
+        }
+      });
+
+      g.position.set(...meta.initialPos);
+      return g;
+    }
+
+    // Create Ghost Target Slots (visible when exploded or dragging)
+    function createGhostSlot(meta) {
+      const box = new THREE.Box3().setFromObject(partObjects[meta.id].group);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const ghost = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(size.x, 1.6), Math.max(size.y, 0.8), Math.max(size.z, 1.6)),
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color(meta.color),
+          wireframe: true,
+          transparent: true,
+          opacity: 0.55
+        })
+      );
+      ghost.position.copy(center);
+      ghost.visible = false;
+      scene.add(ghost);
+      return ghost;
+    }
+
+    // Initialize all 8 parts & their 3D HTML Labels
+    MARKET_PARTS.forEach((meta, index) => {
+      const group = buildPartGeometry(meta);
+      scene.add(group);
+      const labelEl = document.createElement('button');
+      labelEl.className = 'label-3d holo-chip px-2.5 py-1 rounded-full text-[11px] font-bold text-white shadow-lg flex items-center gap-1.5';
+      labelEl.innerHTML = `<span class="w-2 h-2 rounded-full" style="background:${meta.color}"></span><span>${meta.shortName}</span>`;
+      labelEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectPart(meta.id, true);
+      });
+      labelsLayer.appendChild(labelEl);
+
+      partObjects[meta.id] = {
+        meta,
+        group,
+        labelEl,
+        targetPos: new THREE.Vector3(...meta.initialPos),
+        explodedPos: new THREE.Vector3(...meta.explodedPos),
+        installed: true,
+        isDragging: false,
+        userRotY: 0,
+        userScale: 1,
+        orbitAngle: index * ((Math.PI * 2) / MARKET_PARTS.length),
+        snapAnim: null,
+        ghostMesh: null
+      };
+      partObjects[meta.id].ghostMesh = createGhostSlot(meta);
+    });
+
+    // Ripple of Wisdom & Particle Flow System (for Simulation & Snap Effects)
+    const ripples = [];
+    function spawnRipple(pos, colorHex = 0x38bdf8) {
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.4, 0.65, 32),
+        new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pos.x, Math.max(0.15, pos.y + 0.2), pos.z);
+      scene.add(ring);
+      ripples.push({ mesh: ring, age: 0 });
+    }
+
+    // Animated Trade Particles for Process Simulator
+    const flowParticles = [];
+    for (let i = 0; i < 14; i++) {
+      const p = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 12, 10),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.85 })
+      );
+      p.visible = false;
+      scene.add(p);
+      flowParticles.push({ mesh: p, t: i / 14 });
+    }
+
+    // Ambient Floating Sunlit Dust Motes
+    const dustGeo = new THREE.BufferGeometry();
+    const dustCount = 90;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 26;
+      dustPos[i * 3 + 1] = Math.random() * 12 + 0.5;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 26;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0xfef9c3, size: 0.14, transparent: true, opacity: 0.65 })
+    );
+    scene.add(dustPoints);
+
+    // =========================================================================
+    // 6. SMOOTH CUSTOM ORBIT CONTROLS & CAMERA LERP
+    // =========================================================================
+    const camState = {
+      target: new THREE.Vector3(0, 1.2, 0),
+      desiredTarget: new THREE.Vector3(0, 1.2, 0),
+      spherical: new THREE.Spherical(22.5, 1.04, 0.68),
+      desiredSpherical: new THREE.Spherical(22.5, 1.04, 0.68),
+      isOrbiting: false,
+      lastX: 0,
+      lastY: 0
+    };
+
+    function focusCameraOn(vec3, radius = 12.5, phi = 1.02) {
+      state.introActive = false;
+      document.getElementById('intro-banner').classList.add('opacity-0', 'pointer-events-none');
+      camState.desiredTarget.copy(vec3);
+      camState.desiredSpherical.radius = radius;
+      camState.desiredSpherical.phi = phi;
+    }
+
+    function resetCameraView() {
+      state.introActive = false;
+      document.getElementById('intro-banner').classList.add('opacity-0', 'pointer-events-none');
+      camState.desiredTarget.set(0, 1.2, 0);
+      camState.desiredSpherical.set(22.5, 1.04, 0.68);
+    }
+
+    // =========================================================================
+    // 7. REAL 3D RAYCASTER DRAG & DROP + SNAP-TO-POSITION ENGINE (Bagian G)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const dragPlane = new THREE.Plane();
+    const dragIntersect = new THREE.Vector3();
+    const dragOffset = new THREE.Vector3();
+
+    const dragState = {
+      active: false,
+      partId: null,
+      pointerId: null,
+      startClientX: 0,
+      startClientY: 0,
+      moved: false,
+      originPos: new THREE.Vector3()
+    };
+
+    function updatePointerNDC(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    }
+
+    function raycastPart(clientX, clientY) {
+      updatePointerNDC(clientX, clientY);
+      raycaster.setFromCamera(pointerNDC, camera);
+      const visibleMeshes = pickableMeshes.filter(m => {
+        const p = partObjects[m.userData.partId];
+        return p && p.group.visible;
+      });
+      const hits = raycaster.intersectObjects(visibleMeshes, false);
+      if (hits.length > 0) {
+        return { partId: hits[0].object.userData.partId, point: hits[0].point };
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      ensureAudio();
+      state.introActive = false;
+      document.getElementById('intro-banner').classList.add('opacity-0', 'pointer-events-none');
+
+      const hit = raycastPart(e.clientX, e.clientY);
+      if (hit) {
+        const part = partObjects[hit.partId];
+        dragState.startClientX = e.clientX;
+        dragState.startClientY = e.clientY;
+        dragState.moved = false;
+
+        // Allow real 3D drag when in Assembly mode OR when exploded OR when part is not installed
+        if (state.module === 'assembly' || state.isExploded || !part.installed) {
+          dragState.active = true;
+          dragState.partId = hit.partId;
+          dragState.pointerId = e.pointerId;
+          dragState.originPos.copy(part.group.position);
+          part.isDragging = true;
+          part.snapAnim = null;
+
+          // Build camera-facing drag plane passing through hit point
+          const camDir = new THREE.Vector3();
+          camera.getWorldDirection(camDir);
+          dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), hit.point);
+          if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+            dragOffset.copy(part.group.position).sub(dragIntersect);
+          } else {
+            dragOffset.set(0, 0, 0);
+          }
+
+          if (renderer.domElement.setPointerCapture) {
+            try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          container.classList.add('dragging');
+          part.ghostMesh.visible = true;
+          selectPart(hit.partId, false);
+          return;
+        }
+      }
+
+      // Otherwise start OrbitControls
+      camState.isOrbiting = true;
+      camState.lastX = e.clientX;
+      camState.lastY = e.clientY;
+      dragState.startClientX = e.clientX;
+      dragState.startClientY = e.clientY;
+      dragState.moved = false;
+      if (renderer.domElement.setPointerCapture) {
+        try { renderer.domElement.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      container.classList.add('dragging');
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const dx = e.clientX - dragState.startClientX;
+      const dy = e.clientY - dragState.startClientY;
+      if (Math.hypot(dx, dy) > 4) dragState.moved = true;
+
+      if (dragState.active && dragState.partId) {
+        updatePointerNDC(e.clientX, e.clientY);
+        raycaster.setFromCamera(pointerNDC, camera);
+        if (raycaster.ray.intersectPlane(dragPlane, dragIntersect)) {
+          const part = partObjects[dragState.partId];
+          const nextPos = dragIntersect.clone().add(dragOffset);
+          // Clamp Y so object stays visible above island
+          nextPos.y = Math.max(-1.2, Math.min(11, nextPos.y));
+          part.group.position.copy(nextPos);
+          part.installed = false;
+          updateCoordsHUD(part);
+
+          // Highlight ghost slot when close to snap target
+          const dist = part.group.position.distanceTo(part.targetPos);
+          part.ghostMesh.material.color.set(dist < 2.6 ? 0x34d399 : part.meta.color);
+          part.ghostMesh.material.opacity = dist < 2.6 ? 0.9 : 0.45;
+        }
+        return;
+      }
+
+      if (camState.isOrbiting) {
+        const mx = e.clientX - camState.lastX;
+        const my = e.clientY - camState.lastY;
+        camState.lastX = e.clientX;
+        camState.lastY = e.clientY;
+        camState.desiredSpherical.theta -= mx * 0.0075;
+        camState.desiredSpherical.phi = Math.max(0.25, Math.min(1.42, camState.desiredSpherical.phi - my * 0.0065));
+        return;
+      }
+
+      // Hover detection
+      const hit = raycastPart(e.clientX, e.clientY);
+      state.hoveredId = hit ? hit.partId : null;
+      container.classList.toggle('hovering', Boolean(hit));
+    });
+
+    function finishPointer(e) {
+      if (dragState.active && dragState.partId) {
+        const part = partObjects[dragState.partId];
+        part.isDragging = false;
+        const dist = part.group.position.distanceTo(part.targetPos);
+
+        if (dragState.moved) {
+          if (dist < 2.6) {
+            // SNAP TO POSITION!
+            part.installed = true;
+            part.snapAnim = { target: part.targetPos.clone(), speed: 0.22 };
+            part.ghostMesh.visible = false;
+            SFX.snap();
+            spawnRipple(part.targetPos, 0x34d399);
+            showToast(`${part.meta.shortName} berhasil dipasang tepat pada posisinya!`, '✅');
+            checkAllAssembled();
+          } else {
+            // Not aligned: hint & return to floating orbit
+            part.installed = false;
+            part.ghostMesh.visible = true;
+            SFX.wrong();
+            showToast(`Geser ${part.meta.shortName} lebih dekat ke bayangan slot targetnya!`, '🧭');
+          }
+          renderTray();
+          updateHUDForSelected();
+          syncAssembledStat();
+        }
+        dragState.active = false;
+        dragState.partId = null;
+      } else if (camState.isOrbiting) {
+        camState.isOrbiting = false;
+        if (!dragState.moved) {
+          const hit = raycastPart(e.clientX, e.clientY);
+          if (hit) {
+            selectPart(hit.partId, true);
+          }
+        }
+      }
+      container.classList.remove('dragging');
+      if (e && e.pointerId != null && renderer.domElement.releasePointerCapture) {
+        try { renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+    }
+
+    renderer.domElement.addEventListener('pointerup', finishPointer);
+    renderer.domElement.addEventListener('pointercancel', finishPointer);
+
+    renderer.domElement.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camState.desiredSpherical.radius = Math.max(7, Math.min(36, camState.desiredSpherical.radius + e.deltaY * 0.015));
+    }, { passive: false });
+
+    // =========================================================================
+    // 8. SELECTION, EXPLODE, REASSEMBLE, ISOLATE, SHOW ALL
+    // =========================================================================
+    function selectPart(id, focusCam = false) {
+      state.selectedId = id;
+      const part = partObjects[id];
+      if (!part) return;
+      SFX.select();
+
+      // Track exploration progress
+      if (!state.progress.exploredIds.includes(id)) {
+        state.progress.exploredIds.push(id);
+        saveProgress();
+      }
+
+      // Open HUD if collapsed
+      document.getElementById('right-hud').classList.remove('hidden');
+      document.getElementById('btn-hud-open').classList.add('hidden');
+
+      updateHUDForSelected();
+      renderTray();
+      if (focusCam) {
+        focusCameraOn(part.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 11.5, 1.02);
+      }
+    }
+
+    function updateCoordsHUD(part) {
+      if (!part || state.selectedId !== part.meta.id) return;
+      const p = part.group.position;
+      document.getElementById('hud-coords').textContent = `X:${p.x.toFixed(1)} Y:${p.y.toFixed(1)} Z:${p.z.toFixed(1)}`;
+    }
+
+    function updateHUDForSelected() {
+      const part = partObjects[state.selectedId];
+      if (!part) return;
+      document.getElementById('hud-category').textContent = part.meta.category;
+      document.getElementById('hud-title').textContent = part.meta.name;
+      document.getElementById('hud-function').textContent = part.meta.funcText;
+      document.getElementById('hud-desc').textContent = part.meta.descText;
+      document.getElementById('hud-fact').textContent = part.meta.factText;
+
+      const statusEl = document.getElementById('hud-install-status');
+      if (part.installed) {
+        statusEl.textContent = 'Terpasang di Pasar';
+        statusEl.className = 'font-bold text-emerald-300 mt-0.5';
+      } else {
+        statusEl.textContent = 'Mengambang (Siap Dirakit)';
+        statusEl.className = 'font-bold text-amber-300 mt-0.5';
+      }
+
+      document.getElementById('slider-rot-y').value = Math.round(THREE.MathUtils.radToDeg(part.userRotY));
+      document.getElementById('val-rot-y').textContent = `${Math.round(THREE.MathUtils.radToDeg(part.userRotY))}°`;
+      document.getElementById('slider-scale').value = part.userScale;
+      document.getElementById('val-scale').textContent = `${part.userScale.toFixed(2)}x`;
+      updateCoordsHUD(part);
+    }
+
+    function setExploded(explode) {
+      state.isExploded = explode;
+      state.isolatedId = null;
+      Object.values(partObjects).forEach(part => {
+        part.group.visible = true;
+        if (explode) {
+          part.installed = false;
+          part.snapAnim = { target: part.explodedPos.clone(), speed: 0.1 };
+          part.ghostMesh.visible = true;
+        } else {
+          part.installed = true;
+          part.snapAnim = { target: part.targetPos.clone(), speed: 0.14 };
+          part.ghostMesh.visible = false;
+          part.userRotY = 0;
+          part.userScale = 1;
+        }
+      });
+
+      document.getElementById('btn-explode').classList.toggle('active', explode);
+      document.getElementById('btn-reassemble').classList.toggle('active', !explode);
+      document.getElementById('tray-mode-badge').textContent = explode ? 'Terbongkar' : 'Utuh';
+      document.getElementById('tray-mode-badge').className = explode
+        ? 'text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/35'
+        : 'text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+
+      if (explode) {
+        SFX.explode();
+        focusCameraOn(new THREE.Vector3(0, 2.2, 0), 27.5, 1.05);
+        showToast('Mode EXPLODE aktif! Seret tiap komponen 3D ke slot targetnya.', '🚀');
+      } else {
+        SFX.snap();
+        spawnRipple(new THREE.Vector3(0, 0.2, 0), 0x38bdf8);
+        resetCameraView();
+        showToast('Semua komponen pasar dirakit kembali secara sinematik!', '✨');
+      }
+      renderTray();
+      updateHUDForSelected();
+      syncAssembledStat();
+    }
+
+    function isolateSelected() {
+      if (!state.selectedId) {
+        showToast('Pilih salah satu objek 3D terlebih dahulu untuk diisolasi.', 'ℹ️');
+        return;
+      }
+      state.isolatedId = state.selectedId;
+      Object.values(partObjects).forEach(p => {
+        const match = p.meta.id === state.isolatedId;
+        p.group.visible = match;
+        p.labelEl.style.display = match && state.showLabels ? 'flex' : 'none';
+      });
+      const sel = partObjects[state.isolatedId];
+      focusCameraOn(sel.group.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 9.5, 1.0);
+      SFX.click();
+      showToast(`Mengisolasi ${sel.meta.shortName}`, '🎯');
+    }
+
+    function showAllParts() {
+      state.isolatedId = null;
+      Object.values(partObjects).forEach(p => {
+        p.group.visible = true;
+      });
+      resetCameraView();
+      SFX.click();
+      showToast('Menampilkan seluruh 8 komponen Pasar 3D.', '👁️');
+    }
+
+    function syncAssembledStat() {
+      const count = Object.values(partObjects).filter(p => p.installed).length;
+      state.progress.assembledCount = count;
+      document.getElementById('stat-assembled').textContent = `${count}/8`;
+      if (count === 8 && state.isExploded) {
+        state.isExploded = false;
+        document.getElementById('btn-explode').classList.remove('active');
+        document.getElementById('tray-mode-badge').textContent = 'Utuh';
+      }
+      saveProgress();
+    }
+
+    function checkAllAssembled() {
+      const allDone = Object.values(partObjects).every(p => p.installed);
+      if (allDone) {
+        SFX.celebrate();
+        if (typeof confetti === 'function') {
+          confetti({ particleCount: 70, spread: 70, origin: { y: 0.65 } });
+        }
+        showToast('Hebat! Seluruh 8 komponen Pasar 3D berhasil dirakit sempurna!', '🎉');
+      }
+    }
+
+    // =========================================================================
+    // 9. COMPONENT TRAY & PROGRESS HUD
+    // =========================================================================
+    function renderTray() {
+      const list = document.getElementById('component-tray-list');
+      list.innerHTML = '';
+      MARKET_PARTS.forEach(meta => {
+        const part = partObjects[meta.id];
+        const isSel = state.selectedId === meta.id;
+        const row = document.createElement('div');
+        row.className = `p-2 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${
+          isSel
+            ? 'bg-sky-500/20 border-sky-400/70'
+            : 'bg-slate-900/65 border-slate-700/60 hover:border-slate-500'
+        }`;
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${meta.color}"></span>
+            <div class="truncate">
+              <div class="text-[11px] font-bold text-white truncate">${meta.shortName}</div>
+              <div class="text-[9px] ${part.installed ? 'text-emerald-300' : 'text-amber-300'}">${part.installed ? 'Terpasang' : 'Mengambang'}</div>
+            </div>
+          </div>
+          <button data-toggle-part="${meta.id}" class="shrink-0 px-2 py-1 rounded-lg text-[10px] font-bold border ${
+            part.installed
+              ? 'bg-slate-800 border-slate-600 text-amber-200 hover:bg-slate-700'
+              : 'bg-emerald-500/25 border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/40'
+          }">${part.installed ? 'Lepas' : 'Pasang'}</button>
+        `;
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('[data-toggle-part]')) return;
+          selectPart(meta.id, true);
+        });
+        row.querySelector('[data-toggle-part]').addEventListener('click', (e) => {
+          e.stopPropagation();
+          togglePartInstall(meta.id);
+        });
+        list.appendChild(row);
+      });
+    }
+
+    function togglePartInstall(id) {
+      const part = partObjects[id];
+      if (!part) return;
+      if (part.installed) {
+        part.installed = false;
+        part.snapAnim = { target: part.explodedPos.clone(), speed: 0.12 };
+        part.ghostMesh.visible = true;
+        SFX.explode();
+        showToast(`${part.meta.shortName} dilepas. Seret kembali ke slotnya!`, '🧩');
+      } else {
+        part.installed = true;
+        part.snapAnim = { target: part.targetPos.clone(), speed: 0.18 };
+        part.ghostMesh.visible = false;
+        SFX.snap();
+        spawnRipple(part.targetPos, 0x34d399);
+        showToast(`${part.meta.shortName} dipasang ke posisi awal.`, '✅');
+        checkAllAssembled();
+      }
+      renderTray();
+      updateHUDForSelected();
+      syncAssembledStat();
+    }
+
+    function updateProgressHUD() {
+      const exp = state.progress.exploredIds.length;
+      const sim = state.progress.simCompletedSteps.length;
+      const quizDone = state.progress.quizBestScore !== null ? 1 : 0;
+      const pct = Math.min(100, Math.round(((exp / 8) * 45) + ((sim / 6) * 30) + (quizDone * 25)));
+      document.getElementById('hud-progress-pct').textContent = `${pct}%`;
+      document.getElementById('hud-progress-bar').style.width = `${pct}%`;
+      document.getElementById('stat-explored').textContent = `${exp}/8`;
+      document.getElementById('stat-assembled').textContent = `${state.progress.assembledCount}/8`;
+      document.getElementById('stat-quiz-best').textContent = state.progress.quizBestScore !== null ? `${state.progress.quizBestScore}%` : '-';
+    }
+
+    // =========================================================================
+    // 10. MODULE NAVIGATION SWITCHER
+    // =========================================================================
+    function switchModule(mod) {
+      state.module = mod;
+      SFX.click();
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.module === mod);
+      });
+
+      // Hide all overlay sheets first
+      ['panel-lab', 'panel-quiz', 'panel-gallery', 'panel-teacher'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+
+      const is3DView = ['explorer', 'assembly', 'simulator'].includes(mod);
+      document.getElementById('left-tray').classList.toggle('hidden', !['explorer', 'assembly'].includes(mod));
+      document.getElementById('right-hud').classList.toggle('hidden', !is3DView);
+      document.getElementById('btn-hud-open').classList.add('hidden');
+      document.getElementById('bottom-3d-bar').classList.toggle('hidden', !['explorer', 'assembly'].includes(mod));
+      document.getElementById('simulator-bar').classList.toggle('hidden', mod !== 'simulator');
+
+      if (mod !== 'simulator') {
+        state.simPlaying = false;
+        flowParticles.forEach(fp => { fp.mesh.visible = false; });
+      }
+
+      if (mod === 'assembly') {
+        if (!state.isExploded) setExploded(true);
+      } else if (mod === 'simulator') {
+        if (state.isExploded) setExploded(false);
+        renderSimulatorStep();
+      } else if (mod === 'lab') {
+        document.getElementById('panel-lab').classList.remove('hidden');
+        updateMarketLab();
+        renderPriorityLab();
+      } else if (mod === 'quiz') {
+        document.getElementById('panel-quiz').classList.remove('hidden');
+        if (state.quizQuestions.length === 0) startQuiz();
+      } else if (mod === 'gallery') {
+        document.getElementById('panel-gallery').classList.remove('hidden');
+        renderGallery('');
+      } else if (mod === 'teacher') {
+        document.getElementById('panel-teacher').classList.remove('hidden');
+        renderTeacherDashboard();
+      }
+    }
+
+    // =========================================================================
+    // 11. PROCESS SIMULATOR ENGINE (Bagian I)
+    // =========================================================================
+    function renderSimulatorStep() {
+      const s = SIMULATION_STEPS[state.simStepIndex];
+      document.getElementById('sim-step-badge').textContent = `Langkah ${s.step} / ${SIMULATION_STEPS.length}`;
+      document.getElementById('sim-step-title').textContent = s.title;
+      document.getElementById('sim-step-desc').textContent = s.desc;
+      document.getElementById('sim-progress-bar').style.width = `${(s.step / SIMULATION_STEPS.length) * 100}%`;
+
+      const playBtn = document.getElementById('sim-play-pause');
+      playBtn.innerHTML = state.simPlaying
+        ? '<i data-lucide="pause" class="w-3.5 h-3.5"></i> <span>PAUSE</span>'
+        : '<i data-lucide="play" class="w-3.5 h-3.5"></i> <span>PLAY</span>';
+      if (window.lucide) lucide.createIcons();
+
+      selectPart(s.targetId, state.simCameraTrack);
+      spawnRipple(partObjects[s.targetId].group.position, 0xfbbf24);
+
+      if (!state.progress.simCompletedSteps.includes(s.step)) {
+        state.progress.simCompletedSteps.push(s.step);
+        saveProgress();
+      }
+    }
+
+    // =========================================================================
+    // 12. INTERACTIVE ECONOMIC LAB (Demand/Supply + Priority + Principle)
+    // =========================================================================
+    function updateMarketLab() {
+      const P = state.labPrice;
+      const dShift = state.labDemandShift;
+      const sShift = state.labSupplyShift;
+
+      // Linear Demand & Supply Curves (grounded to Hukum Permintaan & Penawaran)
+      // Base: Qd = 125 - 0.005*P + dShift, Qs = -25 + 0.005*P + sShift
+      const Qd = Math.max(0, Math.round(125 - 0.005 * P + dShift));
+      const Qs = Math.max(0, Math.round(-25 + 0.005 * P + sShift));
+      const eqP = Math.round((150 + dShift - sShift) / 0.01);
+      const eqQ = Math.round(125 - 0.005 * eqP + dShift);
+
+      document.getElementById('lab-price-val').textContent = `Rp${P.toLocaleString('id-ID')}`;
+      document.getElementById('lab-demand-shift-val').textContent = dShift === 0 ? 'Normal' : (dShift > 0 ? `+${dShift} (Naik)` : `${dShift} (Turun)`);
+      document.getElementById('lab-supply-shift-val').textContent = sShift === 0 ? 'Normal' : (sShift > 0 ? `+${sShift} (Naik)` : `${sShift} (Turun)`);
+      document.getElementById('lab-qd').textContent = `${Qd} unit`;
+      document.getElementById('lab-qs').textContent = `${Qs} unit`;
+      document.getElementById('lab-eq-readout').textContent = `Keseimbangan: Rp${eqP.toLocaleString('id-ID')} • ${eqQ} unit`;
+
+      const statusBox = document.getElementById('lab-market-status');
+      if (Math.abs(Qd - Qs) <= 2) {
+        statusBox.textContent = `Harga Keseimbangan tercapai di Rp${eqP.toLocaleString('id-ID')}! Jumlah diminta (${Qd}) sama dengan jumlah ditawarkan (${Qs}).`;
+        statusBox.className = 'p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-100 font-semibold';
+      } else if (Qd > Qs) {
+        statusBox.textContent = `Kelebihan Permintaan (${Qd - Qs} unit): harga masih di bawah harga keseimbangan, pembeli banyak meminati barang.`;
+        statusBox.className = 'p-2.5 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-100 font-semibold';
+      } else {
+        statusBox.textContent = `Kelebihan Penawaran (${Qs - Qd} unit): harga di atas harga keseimbangan, penjual menawarkan lebih banyak dari minat beli.`;
+        statusBox.className = 'p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-100 font-semibold';
+      }
+
+      // Sync 3D Balance Beam tilt with Qd vs Qs!
+      if (balanceBeamRef) {
+        balanceBeamRef.rotation.z = THREE.MathUtils.clamp((Qs - Qd) * 0.008, -0.35, 0.35);
+      }
+
+      // Draw crisp SVG Demand & Supply Graph
+      const svg = document.getElementById('lab-curve-svg');
+      const padL = 62, padR = 26, padT = 24, padB = 40;
+      const W = 520, H = 320;
+      const xMap = q => padL + (Math.max(0, Math.min(120, q)) / 120) * (W - padL - padR);
+      const yMap = p => H - padB - ((Math.max(0, Math.min(30000, p)) / 30000) * (H - padT - padB));
+
+      // Demand endpoints: P=5000..25000
+      const dQ1 = 125 - 0.005 * 25000 + dShift;
+      const dQ2 = 125 - 0.005 * 5000 + dShift;
+      const sQ1 = -25 + 0.005 * 5000 + sShift;
+      const sQ2 = -25 + 0.005 * 25000 + sShift;
+
+      svg.innerHTML = `
+        <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#64748b" stroke-width="2" />
+        <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#64748b" stroke-width="2" />
+        <text x="14" y="20" fill="#94a3b8" font-size="11" font-weight="700">Harga (Rp)</text>
+        <text x="${W - 88}" y="${H - 12}" fill="#94a3b8" font-size="11" font-weight="700">Jumlah (Q)</text>
+        ${[5000, 10000, 15000, 20000, 25000].map(pv => `
+          <line x1="${padL}" y1="${yMap(pv)}" x2="${W - padR}" y2="${yMap(pv)}" stroke="#1e293b" stroke-dasharray="4 4" />
+          <text x="${padL - 8}" y="${yMap(pv) + 4}" fill="#94a3b8" font-size="10" text-anchor="end">${pv / 1000}rb</text>
+        `).join('')}
+        <line x1="${xMap(dQ1)}" y1="${yMap(25000)}" x2="${xMap(dQ2)}" y2="${yMap(5000)}" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round" />
+        <text x="${xMap(dQ2) - 4}" y="${yMap(5000) - 8}" fill="#38bdf8" font-size="12" font-weight="800">D</text>
+        <line x1="${xMap(sQ1)}" y1="${yMap(5000)}" x2="${xMap(sQ2)}" y2="${yMap(25000)}" stroke="#34d399" stroke-width="3.5" stroke-linecap="round" />
+        <text x="${xMap(sQ2) - 4}" y="${yMap(25000) + 14}" fill="#34d399" font-size="12" font-weight="800">S</text>
+        <line x1="${padL}" y1="${yMap(P)}" x2="${W - padR}" y2="${yMap(P)}" stroke="#fb7185" stroke-width="2" stroke-dasharray="6 4" />
+        <circle cx="${xMap(eqQ)}" cy="${yMap(eqP)}" r="6.5" fill="#fbbf24" stroke="#ffffff" stroke-width="2" />
+        <circle cx="${xMap(Qd)}" cy="${yMap(P)}" r="4.5" fill="#38bdf8" />
+        <circle cx="${xMap(Qs)}" cy="${yMap(P)}" r="4.5" fill="#34d399" />
+      `;
+    }
+
+    function renderPriorityLab() {
+      const grid = document.getElementById('priority-items-grid');
+      const totalBudget = 200000;
+      const spent = state.selectedPriorityIds.reduce((sum, id) => {
+        const it = PRIORITY_ITEMS.find(x => x.id === id);
+        return sum + (it ? it.cost : 0);
+      }, 0);
+      const left = totalBudget - spent;
+      document.getElementById('budget-left').textContent = `Rp${left.toLocaleString('id-ID')}`;
+      document.getElementById('budget-left').className = left >= 0 ? 'font-bold text-base text-emerald-300' : 'font-bold text-base text-rose-400';
+
+      grid.innerHTML = PRIORITY_ITEMS.map(item => {
+        const checked = state.selectedPriorityIds.includes(item.id);
+        return `
+          <button data-prio-id="${item.id}" class="text-left p-2.5 rounded-xl border transition flex items-center justify-between ${
+            checked ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-slate-800/70 border-slate-700 text-slate-200 hover:border-slate-500'
+          }">
+            <div>
+              <div class="text-xs font-bold">${item.name}</div>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 text-amber-300">${item.type}</span>
+            </div>
+            <div class="text-xs font-bold text-sky-200">Rp${item.cost.toLocaleString('id-ID')}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-prio-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.prioId;
+          if (state.selectedPriorityIds.includes(id)) {
+            state.selectedPriorityIds = state.selectedPriorityIds.filter(x => x !== id);
+          } else {
+            state.selectedPriorityIds.push(id);
+          }
+          SFX.click();
+          renderPriorityLab();
+        });
+      });
+
+      const fb = document.getElementById('priority-feedback');
+      const hasAllPrimer = ['beras', 'pakaian'].every(id => state.selectedPriorityIds.includes(id));
+      const hasTersier = state.selectedPriorityIds.includes('mewah');
+      if (state.selectedPriorityIds.length === 0) {
+        fb.textContent = 'Centang item untuk menyusun skala prioritas belanjamu!';
+      } else if (left < 0) {
+        fb.innerHTML = `<span class="text-rose-300 font-bold">Anggaran kurang Rp${Math.abs(left).toLocaleString('id-ID')}!</span> Karena penghasilan terbatas, dahulukan kebutuhan primer sebelum sekunder dan tersier.`;
+      } else if (hasAllPrimer && !hasTersier) {
+        fb.innerHTML = `<span class="text-emerald-300 font-bold">Tepat sekali!</span> Kamu mendahulukan kebutuhan primer (makan & pakaian) dan menjaga pengeluaran tetap sesuai alat pemuas yang tersedia.`;
+      } else {
+        fb.innerHTML = `<span class="text-amber-200 font-bold">Periksa skala prioritasmu:</span> Pastikan kebutuhan <strong>primer</strong> (makan dan pakaian) sudah terpenuhi sebelum memilih barang sekunder atau tersier.`;
+      }
+    }
+
+    // =========================================================================
+    // 13. INTERACTIVE QUIZ ENGINE (Bagian K)
+    // =========================================================================
+    function startQuiz() {
+      clearInterval(state.quizInterval);
+      state.quizQuestions = [...QUIZ_BANK].sort(() => Math.random() - 0.5);
+      state.quizIndex = 0;
+      state.quizScore = 0;
+      state.quizAnswered = false;
+      state.quizSeconds = 0;
+      state.quizInterval = setInterval(() => {
+        if (state.module === 'quiz' && state.quizIndex < state.quizQuestions.length) {
+          state.quizSeconds++;
+          const m = String(Math.floor(state.quizSeconds / 60)).padStart(2, '0');
+          const s = String(state.quizSeconds % 60).padStart(2, '0');
+          document.getElementById('quiz-timer-badge').textContent = `${m}:${s}`;
+        }
+      }, 1000);
+      renderQuizQuestion();
+    }
+
+    function renderQuizQuestion() {
+      const box = document.getElementById('quiz-content');
+      const total = state.quizQuestions.length;
+
+      if (state.quizIndex >= total) {
+        clearInterval(state.quizInterval);
+        const pct = Math.round((state.quizScore / total) * 100);
+        const stars = pct >= 85 ? 3 : (pct >= 60 ? 2 : 1);
+        state.progress.quizAttempts += 1;
+        if (state.progress.quizBestScore === null || pct > state.progress.quizBestScore) {
+          state.progress.quizBestScore = pct;
+          state.progress.quizBestStars = stars;
+        }
+        saveProgress();
+        SFX.celebrate();
+        if (pct >= 60 && typeof confetti === 'function') {
+          confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
+        }
+
+        box.innerHTML = `
+          <div class="text-center space-y-4 py-6">
+            <div class="text-4xl">${'⭐'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+            <h3 class="font-display font-bold text-2xl text-white">Kuis Selesai!</h3>
+            <p class="text-sm text-slate-200">Skor kamu: <span class="font-bold text-amber-300 text-lg">${pct}%</span> (${state.quizScore} benar dari ${total} soal)</p>
+            <p class="text-xs text-slate-300 max-w-md mx-auto">Nilai telah tersimpan otomatis ke Dasbor Guru. Kamu dapat mencoba lagi dengan urutan soal teracak.</p>
+            <div class="flex justify-center gap-3 pt-2">
+              <button id="btn-quiz-retry-end" class="px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Coba Lagi</button>
+              <button id="btn-quiz-to-3d" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs">Kembali ke Pasar 3D</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('btn-quiz-retry-end').addEventListener('click', startQuiz);
+        document.getElementById('btn-quiz-to-3d').addEventListener('click', () => switchModule('explorer'));
+        return;
+      }
+
+      const q = state.quizQuestions[state.quizIndex];
+      state.quizAnswered = false;
+      box.innerHTML = `
+        <div class="space-y-4">
+          <div class="flex items-center justify-between text-xs">
+            <span class="px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30 font-bold">${q.type}</span>
+            <span class="text-slate-300 font-semibold">Soal ${state.quizIndex + 1} dari ${total} • Skor: ${state.quizScore}</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+            <div class="h-full bg-gradient-to-r from-sky-400 to-amber-400 transition-all" style="width:${((state.quizIndex + 1) / total) * 100}%"></div>
+          </div>
+          <h3 class="font-display font-bold text-base sm:text-lg text-white leading-snug">${q.question}</h3>
+          <div id="quiz-options" class="space-y-2">
+            ${q.options.map((opt, idx) => `
+              <button data-opt-idx="${idx}" class="quiz-opt w-full text-left p-3.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700 hover:border-sky-400/60 text-xs sm:text-sm text-slate-100 transition flex items-center gap-3">
+                <span class="w-6 h-6 rounded-lg bg-slate-800 border border-slate-600 flex items-center justify-center text-xs font-bold text-sky-300 shrink-0">${String.fromCharCode(65 + idx)}</span>
+                <span>${opt}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <button id="btn-quiz-hint" class="text-xs text-amber-300 hover:text-amber-200 underline">Tampilkan Petunjuk</button>
+            <button id="btn-quiz-next" class="hidden px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs">Soal Berikutnya →</button>
+          </div>
+          <div id="quiz-hint-box" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-400/35 text-xs text-amber-100">💡 ${q.hint}</div>
+          <div id="quiz-explain-box" class="hidden p-3.5 rounded-xl border text-xs leading-relaxed"></div>
+        </div>
+      `;
+
+      document.getElementById('btn-quiz-hint').addEventListener('click', () => {
+        document.getElementById('quiz-hint-box').classList.remove('hidden');
+        SFX.click();
+      });
+
+      document.querySelectorAll('.quiz-opt').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.quizAnswered) return;
+          state.quizAnswered = true;
+          const chosen = Number(btn.dataset.optIdx);
+          const correct = chosen === q.answer;
+          if (correct) {
+            state.quizScore++;
+            SFX.snap();
+          } else {
+            SFX.wrong();
+          }
+
+          document.querySelectorAll('.quiz-opt').forEach((b, i) => {
+            b.disabled = true;
+            if (i === q.answer) {
+              b.classList.add('bg-emerald-500/25', 'border-emerald-400');
+            } else if (i === chosen && !correct) {
+              b.classList.add('bg-rose-500/25', 'border-rose-400');
+            }
+          });
+
+          const exp = document.getElementById('quiz-explain-box');
+          exp.classList.remove('hidden');
+          exp.className = correct
+            ? 'p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-100 text-xs leading-relaxed'
+            : 'p-3.5 rounded-xl bg-rose-500/15 border border-rose-400/40 text-rose-100 text-xs leading-relaxed';
+          exp.innerHTML = `<strong>${correct ? 'Benar!' : 'Belum tepat.'}</strong> ${q.explanation}`;
+          document.getElementById('btn-quiz-next').classList.remove('hidden');
+        });
+      });
+
+      document.getElementById('btn-quiz-next').addEventListener('click', () => {
+        state.quizIndex++;
+        renderQuizQuestion();
+      });
+    }
+
+    // =========================================================================
+    // 14. LEARNING GALLERY & TEACHER DASHBOARD
+    // =========================================================================
+    function renderGallery(filterText = '') {
+      const grid = document.getElementById('gallery-grid');
+      const q = filterText.trim().toLowerCase();
+      const filtered = GALLERY_ITEMS.filter(item =>
+        !q || item.title.toLowerCase().includes(q) || item.body.toLowerCase().includes(q) || item.tag.toLowerCase().includes(q)
+      );
+      grid.innerHTML = filtered.map(item => `
+        <article class="bg-slate-900/80 border border-slate-700/80 rounded-2xl p-4 flex flex-col justify-between gap-3 hover:border-sky-400/60 transition">
+          <div>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-400/30">${item.tag}</span>
+            <h3 class="font-display font-bold text-sm text-white mt-2">${item.title}</h3>
+            <p class="text-xs text-slate-300 mt-1.5 leading-relaxed">${item.body}</p>
+          </div>
+          <button data-gallery-jump="${item.partId}" class="self-start px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-[11px] font-bold transition">
+            Lihat Objek 3D →
+          </button>
+        </article>
+      `).join('');
+
+      grid.querySelectorAll('[data-gallery-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const pid = btn.dataset.galleryJump;
+          switchModule('explorer');
+          selectPart(pid, true);
+        });
+      });
+    }
+
+    function renderTeacherDashboard() {
+      const box = document.getElementById('teacher-content');
+      const p = state.progress;
+      box.innerHTML = `
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3.5">
+            <div class="text-[11px] text-slate-400">Komponen Dieksplorasi</div>
+            <div class="text-2xl font-display font-bold text-sky-300 mt-1">${p.exploredIds.length} / 8</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3.5">
+            <div class="text-[11px] text-slate-400">Perakitan Pasar 3D</div>
+            <div class="text-2xl font-display font-bold text-emerald-300 mt-1">${p.assembledCount} / 8</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3.5">
+            <div class="text-[11px] text-slate-400">Langkah Simulasi Selesai</div>
+            <div class="text-2xl font-display font-bold text-purple-300 mt-1">${p.simCompletedSteps.length} / 6</div>
+          </div>
+          <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-3.5">
+            <div class="text-[11px] text-slate-400">Nilai Terbaik Kuis</div>
+            <div class="text-2xl font-display font-bold text-amber-300 mt-1">${p.quizBestScore !== null ? p.quizBestScore + '%' : 'Belum ada'}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Percobaan: ${p.quizAttempts}x</div>
+          </div>
+        </div>
+        <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-4">
+          <h3 class="font-display font-bold text-sm text-white mb-2">Capaian &amp; Tujuan Pembelajaran (Kurikulum Merdeka)</h3>
+          <p class="text-xs text-slate-300 mb-3">Mata Pelajaran: <strong>Ilmu Pengetahuan Sosial</strong> • Jenjang: <strong>Kelas 7 SMP</strong> • Dasar Hukum: Permendikbudristek 12/2024 dengan penyesuaian Permendikdasmen 13/2025.</p>
+          <ul class="space-y-1.5 text-xs text-slate-200">
+            ${LEARNING_OBJECTIVES.map((obj, idx) => `
+              <li class="flex items-start gap-2">
+                <span class="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 flex items-center justify-center text-[10px] font-bold shrink-0">${idx + 1}</span>
+                <span>${obj}</span>
+              </li>
+            `).join('')}
+          </ul>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 15. WIRE UP ALL UI CONTROLS (Zero Dead Buttons)
+    // =========================================================================
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchModule(btn.dataset.module));
+    });
+
+    document.querySelectorAll('[data-close-overlay]').forEach(btn => {
+      btn.addEventListener('click', () => switchModule('explorer'));
+    });
+
+    document.getElementById('btn-skip-intro').addEventListener('click', () => {
+      resetCameraView();
+      SFX.click();
+    });
+
+    document.getElementById('btn-labels-toggle').addEventListener('click', () => {
+      state.showLabels = !state.showLabels;
+      labelsLayer.style.display = state.showLabels ? 'block' : 'none';
+      SFX.click();
+      showToast(state.showLabels ? 'Label 3D ditampilkan' : 'Label 3D disembunyikan', '🏷️');
+    });
+
+    document.getElementById('btn-sound-toggle').addEventListener('click', (e) => {
+      state.soundOn = !state.soundOn;
+      e.currentTarget.innerHTML = state.soundOn
+        ? '<i data-lucide="volume-2" class="w-4 h-4"></i>'
+        : '<i data-lucide="volume-x" class="w-4 h-4"></i>';
+      if (window.lucide) lucide.createIcons();
+      showToast(state.soundOn ? 'Efek suara aktif' : 'Efek suara dimatikan', state.soundOn ? '🔊' : '🔇');
+    });
+
+    document.getElementById('btn-help-toggle').addEventListener('click', () => {
+      document.getElementById('help-modal').classList.remove('hidden');
+      SFX.click();
+    });
+    document.getElementById('btn-close-help').addEventListener('click', () => document.getElementById('help-modal').classList.add('hidden'));
+    document.getElementById('btn-ok-help').addEventListener('click', () => document.getElementById('help-modal').classList.add('hidden'));
+
+    document.getElementById('btn-hud-collapse').addEventListener('click', () => {
+      document.getElementById('right-hud').classList.add('hidden');
+      document.getElementById('btn-hud-open').classList.remove('hidden');
+    });
+    document.getElementById('btn-hud-open').addEventListener('click', () => {
+      document.getElementById('right-hud').classList.remove('hidden');
+      document.getElementById('btn-hud-open').classList.add('hidden');
+    });
+
+    // Bottom 3D Action Controls
+    document.getElementById('btn-explode').addEventListener('click', () => setExploded(true));
+    document.getElementById('btn-reassemble').addEventListener('click', () => setExploded(false));
+    document.getElementById('btn-show-all').addEventListener('click', showAllParts);
+    document.getElementById('btn-isolate').addEventListener('click', isolateSelected);
+    document.getElementById('btn-reset-view').addEventListener('click', () => { resetCameraView(); SFX.click(); });
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      camState.desiredSpherical.radius = Math.max(7, camState.desiredSpherical.radius - 3);
+      SFX.click();
+    });
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      camState.desiredSpherical.radius = Math.min(36, camState.desiredSpherical.radius + 3);
+      SFX.click();
+    });
+
+    // HUD Object Manipulation Sliders & Buttons
+    document.getElementById('slider-rot-y').addEventListener('input', (e) => {
+      const part = partObjects[state.selectedId];
+      if (!part) return;
+      part.userRotY = THREE.MathUtils.degToRad(Number(e.target.value));
+      document.getElementById('val-rot-y').textContent = `${e.target.value}°`;
+    });
+    document.getElementById('slider-scale').addEventListener('input', (e) => {
+      const part = partObjects[state.selectedId];
+      if (!part) return;
+      part.userScale = Number(e.target.value);
+      document.getElementById('val-scale').textContent = `${part.userScale.toFixed(2)}x`;
+    });
+    document.getElementById('btn-reset-obj').addEventListener('click', () => {
+      const part = partObjects[state.selectedId];
+      if (!part) return;
+      part.userRotY = 0;
+      part.userScale = 1;
+      part.installed = true;
+      part.snapAnim = { target: part.targetPos.clone(), speed: 0.2 };
+      part.ghostMesh.visible = false;
+      updateHUDForSelected();
+      renderTray();
+      syncAssembledStat();
+      SFX.snap();
+    });
+    document.getElementById('btn-focus-obj').addEventListener('click', () => {
+      if (state.selectedId) selectPart(state.selectedId, true);
+    });
+    document.getElementById('btn-detach-or-snap').addEventListener('click', () => {
+      if (state.selectedId) togglePartInstall(state.selectedId);
+    });
+
+    // Simulator Controls
+    document.getElementById('sim-play-pause').addEventListener('click', () => {
+      state.simPlaying = !state.simPlaying;
+      state.simStepTimer = 0;
+      renderSimulatorStep();
+    });
+    document.getElementById('sim-prev').addEventListener('click', () => {
+      state.simStepIndex = (state.simStepIndex - 1 + SIMULATION_STEPS.length) % SIMULATION_STEPS.length;
+      state.simStepTimer = 0;
+      renderSimulatorStep();
+    });
+    document.getElementById('sim-next').addEventListener('click', () => {
+      state.simStepIndex = (state.simStepIndex + 1) % SIMULATION_STEPS.length;
+      state.simStepTimer = 0;
+      renderSimulatorStep();
+    });
+    document.getElementById('sim-replay').addEventListener('click', () => {
+      state.simStepIndex = 0;
+      state.simStepTimer = 0;
+      state.simPlaying = true;
+      renderSimulatorStep();
+    });
+    document.getElementById('sim-speed').addEventListener('change', (e) => {
+      state.simSpeed = Number(e.target.value);
+    });
+    document.getElementById('sim-cam-track').addEventListener('click', (e) => {
+      state.simCameraTrack = !state.simCameraTrack;
+      e.currentTarget.classList.toggle('opacity-50', !state.simCameraTrack);
+      showToast(state.simCameraTrack ? 'Pelacakan kamera aktif' : 'Pelacakan kamera manual', '🎥');
+    });
+
+    // Lab Controls
+    document.querySelectorAll('.lab-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.labTab;
+        document.querySelectorAll('.lab-tab-btn').forEach(b => {
+          b.className = b === btn
+            ? 'lab-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-500 text-slate-950'
+            : 'lab-tab-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-200 border border-slate-600';
+        });
+        ['market', 'priority', 'utility'].forEach(t => {
+          document.getElementById(`lab-tab-${t}`).classList.toggle('hidden', t !== tab);
+        });
+        SFX.click();
+      });
+    });
+
+    document.getElementById('lab-price-slider').addEventListener('input', (e) => {
+      state.labPrice = Number(e.target.value);
+      updateMarketLab();
+    });
+    document.getElementById('lab-demand-shift').addEventListener('input', (e) => {
+      state.labDemandShift = Number(e.target.value);
+      updateMarketLab();
+    });
+    document.getElementById('lab-supply-shift').addEventListener('input', (e) => {
+      state.labSupplyShift = Number(e.target.value);
+      updateMarketLab();
+    });
+    document.getElementById('btn-lab-eq').addEventListener('click', () => {
+      const eqP = Math.max(5000, Math.min(25000, Math.round((150 + state.labDemandShift - state.labSupplyShift) / 0.01 / 1000) * 1000));
+      state.labPrice = eqP;
+      document.getElementById('lab-price-slider').value = eqP;
+      updateMarketLab();
+      SFX.snap();
+    });
+
+    document.querySelectorAll('.store-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const s = btn.dataset.store;
+        const fb = document.getElementById('shoe-store-feedback');
+        if (s === 'B') {
+          SFX.snap();
+          fb.className = 'p-3 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-xs text-emerald-100';
+          fb.innerHTML = '<strong>Benar! Toko B (Rp149.000)</strong> adalah pilihan terbaik berdasarkan prinsip ekonomi karena memberi hasil sama dengan pengorbanan paling kecil.';
+        } else {
+          SFX.wrong();
+          fb.className = 'p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-100';
+          fb.innerHTML = `<strong>Belum paling hemat.</strong> Toko ${s} harganya lebih mahal dibanding Toko B (Rp149.000) untuk kualitas sepatu yang sama.`;
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-jump-3d]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.jump3d;
+        switchModule('explorer');
+        selectPart(id, true);
+      });
+    });
+
+    document.getElementById('btn-quiz-restart').addEventListener('click', startQuiz);
+    document.getElementById('gallery-search').addEventListener('input', (e) => renderGallery(e.target.value));
+
+    document.getElementById('btn-export-report').addEventListener('click', () => {
+      const payload = JSON.stringify({
+        brand: 'Rani Studio',
+        subject: 'Ilmu Pengetahuan Sosial',
+        grade: 'Kelas 7 SMP',
+        curriculum: 'Kurikulum Merdeka (Permendikbudristek 12/2024 & Permendikdasmen 13/2025)',
+        progress: state.progress
+      }, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'laporan-belajar-ips7-rani-studio.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Laporan kemajuan JSON berhasil diunduh.', '📥');
+    });
+
+    document.getElementById('btn-reset-all-progress').addEventListener('click', () => {
+      state.progress = { ...defaultProgress, exploredIds: [], simCompletedSteps: [] };
+      saveProgress();
+      renderTeacherDashboard();
+      showToast('Kemajuan belajar telah direset.', '🔄');
+    });
+
+    // =========================================================================
+    // 16. RESPONSIVE RESIZE & ANIMATION LOOP (Zero Gravity, Intro, Particles)
+    // =========================================================================
+    function handleResize() {
+      const w = container.clientWidth || 1280;
+      const h = container.clientHeight || 720;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', handleResize);
+    handleResize();
+
+    const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // Cinematic Intro Orbit (non-blocking)
+      if (state.introActive) {
+        state.introTime += dt;
+        camState.desiredSpherical.theta = 0.68 + state.introTime * 0.16;
+        camState.desiredSpherical.radius = 24 - Math.min(2.5, state.introTime * 0.45);
+        if (state.introTime > 6.5) {
+          state.introActive = false;
+          document.getElementById('intro-banner').classList.add('opacity-0', 'pointer-events-none');
+        }
+      }
+
+      // Smooth Camera Damping
+      camState.target.lerp(camState.desiredTarget, 0.09);
+      camState.spherical.radius = THREE.MathUtils.lerp(camState.spherical.radius, camState.desiredSpherical.radius, 0.1);
+      camState.spherical.phi = THREE.MathUtils.lerp(camState.spherical.phi, camState.desiredSpherical.phi, 0.1);
+      camState.spherical.theta = THREE.MathUtils.lerp(camState.spherical.theta, camState.desiredSpherical.theta, 0.1);
+      camera.position.setFromSpherical(camState.spherical).add(camState.target);
+      camera.lookAt(camState.target);
+
+      // Update each 3D Market Part (Snap, Zero Gravity Orbit, Hover/Select Highlight)
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+
+      Object.values(partObjects).forEach(part => {
+        const isSelected = state.selectedId === part.meta.id;
+        const isHovered = state.hoveredId === part.meta.id;
+
+        if (part.snapAnim && !part.isDragging) {
+          part.group.position.lerp(part.snapAnim.target, part.snapAnim.speed);
+          if (part.group.position.distanceTo(part.snapAnim.target) < 0.03) {
+            part.group.position.copy(part.snapAnim.target);
+            part.snapAnim = null;
+          }
+        } else if (!part.installed && !part.isDragging && !isSelected) {
+          // ZERO GRAVITY ORBIT (Bagian H): gently float, orbit, spin on axis
+          part.orbitAngle += dt * part.meta.orbitSpeed;
+          const base = part.explodedPos;
+          const tx = base.x + Math.cos(part.orbitAngle) * part.meta.orbitRadius;
+          const ty = base.y + Math.sin(elapsed * 1.4 + part.orbitAngle) * 0.28;
+          const tz = base.z + Math.sin(part.orbitAngle) * part.meta.orbitRadius;
+          part.group.position.lerp(new THREE.Vector3(tx, ty, tz), 0.06);
+          part.group.rotation.y += dt * 0.28;
+        } else if (part.installed && !part.isDragging) {
+          part.group.rotation.y = THREE.MathUtils.lerp(part.group.rotation.y, part.userRotY, 0.14);
+        }
+
+        // Smooth scale & subtle hover bounce
+        const targetScale = part.userScale * (isSelected ? 1.05 : (isHovered ? 1.03 : 1.0));
+        part.group.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.14);
+
+        // Project 3D Floating Label
+        if (state.showLabels && part.group.visible && ['explorer', 'assembly', 'simulator'].includes(state.module)) {
+          projVec.copy(part.group.position).add(part.meta.id === 'plaza_pasar' ? new THREE.Vector3(-6.2, 1.8, 0) : new THREE.Vector3(0, 3.5, 0));
+          projVec.project(camera);
+          if (projVec.z < 1) {
+            const lx = (projVec.x * 0.5 + 0.5) * w;
+            const ly = (-projVec.y * 0.5 + 0.5) * h;
+            part.labelEl.style.display = 'flex';
+            part.labelEl.style.left = `${lx}px`;
+            part.labelEl.style.top = `${ly}px`;
+            part.labelEl.classList.toggle('ring-2', isSelected);
+            part.labelEl.classList.toggle('ring-sky-400', isSelected);
+          } else {
+            part.labelEl.style.display = 'none';
+          }
+        } else {
+          part.labelEl.style.display = 'none';
+        }
+      });
+
+      // Gentle Balance Scale Animation in Explorer/Simulator
+      if (balanceBeamRef && state.module !== 'lab') {
+        balanceBeamRef.rotation.z = Math.sin(elapsed * 1.3) * 0.08;
+      }
+
+      // Process Simulator Auto-Advance & 3D Trade Particle Flow
+      if (state.module === 'simulator') {
+        const s = SIMULATION_STEPS[state.simStepIndex];
+        const fromPos = partObjects[s.flowFrom].group.position;
+        const toPos = partObjects[s.flowTo].group.position;
+        const midPos = fromPos.clone().add(toPos).multiplyScalar(0.5);
+        midPos.y += 3.2;
+
+        flowParticles.forEach(fp => {
+          fp.mesh.visible = true;
+          fp.t = (fp.t + dt * 0.35 * state.simSpeed) % 1;
+          const t = fp.t;
+          // Quadratic Bezier arc
+          const x = (1 - t) * (1 - t) * fromPos.x + 2 * (1 - t) * t * midPos.x + t * t * toPos.x;
+          const y = (1 - t) * (1 - t) * (fromPos.y + 1.4) + 2 * (1 - t) * t * midPos.y + t * t * (toPos.y + 1.4);
+          const z = (1 - t) * (1 - t) * fromPos.z + 2 * (1 - t) * t * midPos.z + t * t * toPos.z;
+          fp.mesh.position.set(x, y, z);
+        });
+
+        if (state.simPlaying) {
+          state.simStepTimer += dt * state.simSpeed;
+          if (state.simStepTimer >= 6.0) {
+            state.simStepTimer = 0;
+            if (state.simStepIndex < SIMULATION_STEPS.length - 1) {
+              state.simStepIndex++;
+              renderSimulatorStep();
+            } else {
+              state.simPlaying = false;
+              renderSimulatorStep();
+              showToast('Simulasi proses ekonomi selesai!', '🎉');
+            }
+          }
+        }
+      }
+
+      // Update Ripples of Wisdom
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const r = ripples[i];
+        r.age += dt;
+        const s = 1 + r.age * 5.2;
+        r.mesh.scale.set(s, s, 1);
+        r.mesh.material.opacity = Math.max(0, 0.9 - r.age * 1.1);
+        if (r.age >= 0.85) {
+          scene.remove(r.mesh);
+          ripples.splice(i, 1);
+        }
+      }
+
+      // Subtle Dust Drift
+      dustPoints.rotation.y = elapsed * 0.025;
+
+      renderer.render(scene, camera);
+    }
+
+    // Initial UI Setup
+    window.addEventListener('load', () => {
+      if (window.lucide) lucide.createIcons();
+      renderTray();
+      updateProgressHUD();
+      selectPart('timbangan_harga', false);
+      handleResize();
+      animate();
+    });
+  })();
+  </script>
+</body>
+</html>
